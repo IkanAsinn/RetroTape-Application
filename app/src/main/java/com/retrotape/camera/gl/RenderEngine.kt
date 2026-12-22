@@ -70,7 +70,7 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
     private var lastTs = 0L
     private var motorTs = 0L
     private val pacer = Pacer()
-    private var photo: ((Bitmap) -> Unit)? = null
+    private val photos = ArrayDeque<(Bitmap?) -> Unit>()
     private var waiting = 0L              // timestamp of a latched frame whose zoom is still unknown
 
     private var small: Fbo? = null
@@ -119,7 +119,7 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
     /** Creates a fresh SurfaceTexture for a camera that is about to open. */
     fun prepareCamera() = post {
         cam?.release()
-        waiting = 0L; lastTs = 0L; motorTs = 0L; pacer.reset(); photo = null
+        waiting = 0L; lastTs = 0L; motorTs = 0L; pacer.reset(); dropPhotos()
         cam = ExternalTexture().also { c ->
             c.surfaceTexture.setOnFrameAvailableListener({ onFrame(c) }, handler)
             host?.onTextureReady(c.surfaceTexture)
@@ -143,8 +143,9 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
         host?.onZoom(motor.zoom, motor.min, motor.max, false)
     }
 
-    /** Hands over the next finished frame, on the GL thread. */
-    fun takePhoto(done: (Bitmap) -> Unit) = post { photo = done }
+    /** Hands over a finished frame of its own to every request, null if none came. On the GL thread. */
+    fun takePhoto(done: (Bitmap?) -> Unit) = post { photos.addLast(done) }
+    private fun dropPhotos() { while (photos.isNotEmpty()) photos.removeFirst()(null) }
 
     fun setZoomSpeed(s: Float) = post { motor.maxSpeed = s }
     fun zoom(direction: Int) { motor.direction = direction }
@@ -274,7 +275,9 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
         p.process(c, view, dissolve(z, dt), look, glitch, ts / 1e9, look.fakeNow())
         lastZoom = z
         drawn++
-        photo?.let { done -> p.snapshot()?.let { photo = null; done(it) } }
+        photos.removeFirstOrNull()?.let { done ->
+            done(try { p.snapshot() } catch (e: Throwable) { Log.e(TAG, "photo", e); null })     // out of memory included
+        }
 
         val e = egl!!
         encoder?.let { s ->

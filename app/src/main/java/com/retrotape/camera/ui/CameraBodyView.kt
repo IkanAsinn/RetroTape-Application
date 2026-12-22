@@ -179,7 +179,8 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         // part lines between grip, monitor and control panel
         for (x in floatArrayOf(finder.left - 14 * u, finder.right + 14 * u)) groove(c, x, 0f, x, h)
         p.textAlign = Paint.Align.CENTER
-        if (w - insetR - finder.right > 122 * u) p.save(c) {
+        // only where it clears the REC button
+        if (btns.first { it.id == "rec" }.box().left > finder.right + 33 * u) p.save(c) {
             c.rotate(90f, finder.right + 25 * u, h / 2)
             engraved(c, "RETROTAPE  ${skin.model}", finder.right + 25 * u, h / 2 + 3 * u, 9.5f * u, semi, skin.label, 0.18f)
         }
@@ -354,7 +355,14 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         p.shader = LinearGradient(f.left, f.top, f.left + f.width() * 0.45f, f.top + f.height() * 0.6f, intArrayOf(0x14FFFFFF, 0x08FFFFFF, 0), floatArrayOf(0f, 0.55f, 0.56f), Shader.TileMode.CLAMP)
         c.drawRect(f, p); p.shader = null
         if (System.currentTimeMillis() - blinkAt < BLINK) c.drawColor(0xFF000000.toInt())
-        else if (state.info) drawInfo(c)
+        else {
+            if (state.info) drawInfo(c)
+            // results and errors are shown even with the viewfinder info switched off
+            state.message?.let {
+                p.typeface = osd; p.textSize = 24 * u * (if (style.portraitBody) 0.72f else 1f)
+                text(c, it, f.centerX(), f.centerY() + 6 * u, 0xFFF4F4F2.toInt(), Paint.Align.CENTER)
+            }
+        }
         c.restoreToCount(n)
     }
 
@@ -400,7 +408,6 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
             c.drawRect(x + w * t - 3 * u, y - 11 * u * k, x + w * t + 3 * u, y + 6 * u * k, p)
             text(c, String.format(java.util.Locale.US, "%.1fx", state.zoom), f.centerX(), y + 25 * u * k, white, Paint.Align.CENTER)
         }
-        state.message?.let { text(c, it, f.centerX(), f.centerY() + 6 * u, white, Paint.Align.CENTER) }
         val age = System.currentTimeMillis() - focusAt
         if (age < 850) {
             val s = (30 - 9 * min(1f, age / 180f)) * u * k

@@ -53,6 +53,8 @@
     <string name="photo_saved">FOTO TERSIMPAN</string>
     <string name="photo_failed">GAGAL MEMOTRET</string>
     <string name="delete_photo_ask">Hapus foto ini?</string>
+    <string name="step_back">%1$s: sebelumnya</string>
+    <string name="step_on">%1$s: berikutnya</string>
     <string name="stabilize">Stabilisasi</string>
     <string name="mirror_selfie">Selfie cermin</string>
     <string name="finder_info">Info viewfinder</string>

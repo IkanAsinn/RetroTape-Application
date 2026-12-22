@@ -130,6 +130,33 @@ abstract class OsdPanel(protected val act: Activity, title: String, private val 
         r.setOnClickListener { at = (at + 1) % options.size; t.text = options[at]; onPick(at) }
     }
 
+    /** Long lists: arrows go both ways and stop at the ends, so the neighbour is always one tap away. */
+    protected fun stepper(label: Int, options: List<String>, current: Int, note: Int? = null, onPick: (Int) -> Unit) {
+        var at = current.coerceIn(options.indices)
+        val box = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
+        val t = act.osdText(options[at], 21f, OSD_YELLOW).apply { gravity = Gravity.CENTER }
+        fun arrow(s: String, about: Int, by: Int) = act.osdText(s, 42f, OSD_YELLOW).apply {
+            gravity = Gravity.CENTER
+            contentDescription = act.getString(about, act.getString(label))
+            tag = by
+        }
+        val less = arrow("\u25C2", R.string.step_back, -1); val more = arrow("\u25B8", R.string.step_on, 1)
+        fun show() {
+            t.text = options[at]
+            less.alpha = if (at == 0) 0.25f else 1f; more.alpha = if (at == options.lastIndex) 0.25f else 1f
+        }
+        for (a in listOf(less, more)) a.setOnClickListener {
+            val to = at + a.tag as Int
+            if (to in options.indices) { at = to; show(); onPick(at) }
+        }
+        box.addView(less, LayoutParams(act.dpi(48f), act.dpi(46f)))
+        // as wide as the longest option: the arrows must not move under the finger
+        box.addView(t, LayoutParams(options.maxOf { t.paint.measureText(it) }.roundToInt() + act.dpi(6f), WRAP_CONTENT))
+        box.addView(more, LayoutParams(act.dpi(48f), act.dpi(46f)))
+        show()
+        row(act.getString(label), box, note?.let { act.getString(it) })
+    }
+
     protected fun toggle(label: Int, on: Boolean, note: Int? = null, f: (Boolean) -> Unit) =
         choice(label, listOf(act.getString(R.string.off), act.getString(R.string.on)), if (on) 1 else 0, note) { f(it == 1) }
 
@@ -158,7 +185,7 @@ class MenuPanel(act: Activity, private val prefs: Prefs, close: () -> Unit, priv
         pic(R.string.color, "color", -1f, look.color)
         pic(R.string.tint, "tint", -1f, look.tint)
         pic(R.string.sharpness, "sharp", -1f, look.sharp)
-        choice(R.string.filter, act.resources.getStringArray(R.array.filters).toList(), look.filter) { prefs.put(prefs.pic("filter"), it); changed("look") }
+        stepper(R.string.filter, act.resources.getStringArray(R.array.filters).toList(), look.filter) { prefs.put(prefs.pic("filter"), it); changed("look") }
         action(R.string.reset_picture) { prefs.resetPicture(); fill(); changed("look") }
 
         section(R.string.sec_date)
@@ -185,8 +212,8 @@ class MenuPanel(act: Activity, private val prefs: Prefs, close: () -> Unit, priv
 
         section(R.string.sec_video)
         if (look.style.srcWideW != look.style.srcW) toggle(R.string.widescreen, prefs.b("wide", false)) { prefs.put("wide", it); changed("shape") }
-        val rates = look.style.rates
-        choice(R.string.fps, rates.map { if (it == look.style.fps) act.getString(R.string.fps_native, it) else "$it" }, rates.indexOf(look.fps),
+        val rates = look.style.rates.sorted()
+        stepper(R.string.fps, rates.map { if (it == look.style.fps) act.getString(R.string.fps_native, it) else "$it" }, rates.indexOf(look.fps),
             if (60 in rates) R.string.fps_note60 else R.string.fps_note) { prefs.put(prefs.pic("fps"), rates[it]); changed("fps") }
         toggle(R.string.stabilize, prefs.b("eis", false)) { prefs.put("eis", it); changed("camera") }
         toggle(R.string.mirror_selfie, look.mirrorSelfie) { prefs.put("mirror", it); changed("look") }

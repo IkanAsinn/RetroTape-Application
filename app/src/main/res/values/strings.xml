@@ -53,6 +53,8 @@
     <string name="photo_saved">PHOTO SAVED</string>
     <string name="photo_failed">PHOTO FAILED</string>
     <string name="delete_photo_ask">Delete this photo?</string>
+    <string name="step_back">%1$s: previous</string>
+    <string name="step_on">%1$s: next</string>
     <string name="stabilize">Stabiliser</string>
     <string name="mirror_selfie">Mirror selfie</string>
     <string name="finder_info">Viewfinder info</string>

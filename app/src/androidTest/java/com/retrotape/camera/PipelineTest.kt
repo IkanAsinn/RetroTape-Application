@@ -80,8 +80,8 @@ class PipelineTest {
             r.start()
             engine.setEncoder(r.surface, r::videoPts)
             engine.zoom(1); Thread.sleep(7000); engine.zoom(0)
-            val shot = CountDownLatch(1); var still: Bitmap? = null
-            engine.takePhoto { still = it; shot.countDown() }
+            val shot = CountDownLatch(2); var still: Bitmap? = null
+            repeat(2) { engine.takePhoto { if (it != null) { still = it; shot.countDown() } } }
             assertTrue("photo during a take", shot.await(20, TimeUnit.SECONDS))
             val p0 = System.nanoTime(); r.pause(); Thread.sleep(5000); r.resume(); val p1 = System.nanoTime()
             Thread.sleep(3000)

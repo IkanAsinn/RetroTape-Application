@@ -29,7 +29,8 @@ jobs:
               echo "::error::Run this workflow on main, not on $GITHUB_REF_NAME"
               exit 1
             fi
-            if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            tags=$(git ls-remote --tags origin "refs/tags/v$version")   # a network error must stop here
+            if [ -n "$tags" ]; then
               echo "::error::v$version is already released. Raise versionCode and versionName first."
               exit 1
             fi
@@ -80,9 +81,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$VERSION"
-          # The release already exists when it was made on the GitHub Releases page.
-          if gh release view "$tag" > /dev/null 2>&1; then
+          # The release already exists when it was made, or saved as a draft, on the GitHub Releases page.
+          draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2> /dev/null || true)
+          if [ "$draft" = false ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "::error::$tag is already published, its files are left alone"
+            exit 1
+          elif [ -n "$draft" ]; then
             gh release upload "$tag" dist/* --clobber
+            if [ "$draft" = true ]; then gh release edit "$tag" --draft=false --target "$GITHUB_SHA"; fi
           else
             gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "RetroTape $VERSION" --generate-notes
           fi

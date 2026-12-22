@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.retrotape.camera.ui.CameraBodyView
 import com.retrotape.camera.ui.MainActivity
+import com.retrotape.camera.ui.MenuPanel
 import com.retrotape.camera.ui.TitlePanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -57,6 +58,22 @@ class TitlerTest {
         ui { touch(MotionEvent.ACTION_UP) }
         assertTrue("title is visible while editing", prefs.title().on)
         assertNotNull(ui { find<TitlePanel>(root) })
+        ui { act.finish() }
+    }
+
+    /** From 24 back to 30 fps is one tap on the right arrow, and the arrows stop at both ends. */
+    @Test fun frameRateStepsBothWays() {
+        val ctx = inst.targetContext
+        val prefs = Prefs(ctx)
+        prefs.style = RetroStyle.VHS; prefs.put("vhs.fps", 24)
+        val act = inst.startActivitySync(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val panel = ui { MenuPanel(act, prefs, {}, {}) }
+        val name = act.getString(R.string.fps)
+        fun tap(about: Int) = ui { all(panel).single { it.contentDescription == act.getString(about, name) }.performClick() }
+        tap(R.string.step_on); assertEquals(30, prefs.fps())
+        repeat(3) { tap(R.string.step_on) }; assertEquals(60, prefs.fps())
+        tap(R.string.step_back); tap(R.string.step_back); assertEquals(24, prefs.fps())
+        repeat(9) { tap(R.string.step_back) }; assertEquals(5, prefs.fps())
         ui { act.finish() }
     }
 }

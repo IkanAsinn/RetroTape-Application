@@ -262,8 +262,8 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         if (idle) shutter.play(MediaActionSound.SHUTTER_CLICK)
         engine.takePhoto { picture ->
             thread(name = "photo") {
-                val uri = Photo.save(applicationContext, style.id, picture)
-                picture.recycle()
+                val uri = picture?.let { Photo.save(applicationContext, style.id, it) }
+                picture?.recycle()
                 Log.i(TAG, "photo $uri")
                 ui.post { say(getString(if (uri != null) R.string.photo_saved else R.string.photo_failed)) }
             }
@@ -423,7 +423,8 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
                 body.state.busy = false; say(getString(if (uri != null) R.string.saved else R.string.record_failed))
                 // settings that had to wait for the end of the take
                 if (prefs.look().wide != takeWide) changed("shape")
-                if (resumed && prefs.fps() != takeFps) changed("fps")
+                // away from the app only the look: coming back opens the camera at the right rate
+                if (prefs.fps() != takeFps) { if (resumed) changed("fps") else engine.setLook(prefs.look()) }
             }
         }
     }
