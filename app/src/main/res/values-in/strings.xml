@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RetroTape</string>
+    <string name="about_vhs">Camcorder panggul. Warna meleber, garis tracking, pita aus.</string>
+    <string name="about_hi8">Handycam 90-an. Lebih bersih dan dingin, tetap terasa pita.</string>
+    <string name="about_dv">Awal era digital. Tepi tajam, gerak interlace, blok rusak.</string>
+    <string name="about_phone">HP jadul. 176x144, 15 fps, 3GP kotak-kotak, suara cempreng.</string>
+    <string name="about_ccd">Kamera saku. Warna CCD pekat, cahaya bergaris, tanggal oranye.</string>
+    <string name="about_film">Film rumahan. 18 fps, grain, debu, bocor cahaya, proyektor.</string>
+    <string name="about_cctv">Monitor keamanan. Hitam putih, 10 fps, berbayang, berdengung.</string>
+    <string name="menu">MENU</string>
+    <string name="close">✕ TUTUP</string>
+    <string name="back">◂ KEMBALI</string>
+    <string name="on">NYALA</string>
+    <string name="off">MATI</string>
+    <string name="sec_picture">GAMBAR</string>
+    <string name="wear">Keausan</string>
+    <string name="tracking">Tracking meleset</string>
+    <string name="brightness">Kecerahan</string>
+    <string name="contrast">Kontras</string>
+    <string name="color">Warna</string>
+    <string name="tint">Rona</string>
+    <string name="sharpness">Ketajaman</string>
+    <string name="filter">Filter</string>
+    <string name="reset_picture">Kembalikan gambar</string>
+    <string name="sec_date">TANGGAL &amp; JAM</string>
+    <string name="show_date">Tanggal di rekaman</string>
+    <string name="no_date_here">Format ini memang tidak punya cap tanggal</string>
+    <string name="date_mode">Tahun</string>
+    <string name="date_era">Zamannya (%1$s)</string>
+    <string name="date_real">Hari ini</string>
+    <string name="date_custom">Atur sendiri</string>
+    <string name="date_set">Atur tanggal</string>
+    <string name="sec_zoom">ZOOM</string>
+    <string name="zoom_lens">Lensa</string>
+    <string name="zoom_single">Satu lensa</string>
+    <string name="zoom_multi">Semua lensa</string>
+    <string name="zoom_lens_note">Satu lensa: tanpa lompatan, sampai 8x. Semua lensa: lebih jauh, perpindahan lensa disamarkan</string>
+    <string name="zoom_speed">Kecepatan zoom</string>
+    <string name="sec_glitch">GLITCH</string>
+    <string name="touch_glitch">Glitch sentuh</string>
+    <string name="touch_glitch_note">Tahan atau geser di gambar. Makin atas makin parah</string>
+    <string name="shake_glitch">Glitch guncang</string>
+    <string name="shake_glitch_note">Mengguncang HP merusak gambar</string>
+    <string name="sec_video">VIDEO</string>
+    <string name="widescreen">Layar lebar 16:9</string>
+    <string name="fps">Frame per detik</string>
+    <string name="fps_note">60 hanya jika kamera mendukung</string>
+    <string name="stabilize">Stabilisasi</string>
+    <string name="mirror_selfie">Selfie cermin</string>
+    <string name="finder_info">Info viewfinder</string>
+    <string name="finder_info_note">REC, baterai, zoom. Tidak ikut terekam</string>
+    <string name="sec_audio">SUARA</string>
+    <string name="mic">Mikrofon</string>
+    <string name="retro_audio">Suara retro</string>
+    <string name="retro_audio_note">Desis, goyang, dan karakter suara tiap format</string>
+    <string name="titler">TITLER</string>
+    <string name="title_show">Tampilkan judul</string>
+    <string name="title_hint">Tulis judul</string>
+    <string name="title_font">Huruf</string>
+    <string name="title_color">Warna</string>
+    <string name="title_size">Ukuran</string>
+    <string name="title_motion">Animasi</string>
+    <string name="title_drag">Geser judul di viewfinder untuk memindahkannya</string>
+    <string name="pick_format">PILIH FORMAT</string>
+    <string name="phone_video">Video</string>
+    <string name="phone_menu">Menu</string>
+    <string name="phone_rec">Rekam</string>
+    <string name="phone_stop">Stop</string>
+    <string name="phone_clips">Klip</string>
+    <string name="phone_pause">Jeda</string>
+    <string name="phone_go">Lanjut</string>
+    <string name="saving">MENYIMPAN...</string>
+    <string name="saved">TERSIMPAN</string>
+    <string name="record_failed">GAGAL MEREKAM</string>
+    <string name="need_camera">IZIN KAMERA DIPERLUKAN</string>
+    <string name="no_light">KAMERA INI TANPA LAMPU</string>
+    <string name="after_take">HENTIKAN REKAMAN DULU</string>
+    <string name="library">KASET SAYA</string>
+    <string name="library_empty">Belum ada rekaman</string>
+    <string name="import_as">+ IMPOR JADI %1$s</string>
+    <string name="clip_line">%1$s  %2$s</string>
+    <string name="importing">%1$s\n%2$d%%</string>
+    <string name="cancel">BATAL</string>
+    <string name="import_failed">Video ini tidak bisa dikonversi.</string>
+    <string name="share">BAGIKAN</string>
+    <string name="delete">HAPUS</string>
+    <string name="delete_ask">Hapus rekaman ini?</string>
+    <string name="play_failed">Klip ini tidak bisa diputar.</string>
+    <string-array name="filters">
+        <item>Tanpa</item>
+        <item>Hitam putih</item>
+        <item>Sepia</item>
+        <item>Malam</item>
+        <item>Hangat</item>
+        <item>Dingin</item>
+    </string-array>
+    <string-array name="speeds">
+        <item>Pelan</item>
+        <item>Normal</item>
+        <item>Cepat</item>
+    </string-array>
+    <string-array name="motions">
+        <item>Tanpa</item>
+        <item>Naik</item>
+        <item>Geser masuk</item>
+        <item>Mesin tik</item>
+    </string-array>
+</resources>

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RetroTape</string>
+    <string name="about_vhs">Shoulder camcorder. Smeared colour, tracking noise, worn tape.</string>
+    <string name="about_hi8">Palm-size 90s handycam. Cleaner, cooler, still very much tape.</string>
+    <string name="about_dv">Early digital. Hard edges, interlaced motion, block dropouts.</string>
+    <string name="about_phone">Candybar phone. 176x144, 15 fps, blocky 3GP and tinny sound.</string>
+    <string name="about_ccd">Pocket digicam. Punchy CCD colour, light smear, orange date.</string>
+    <string name="about_film">Home movie film. 18 fps, grain, dust, light leaks, projector.</string>
+    <string name="about_cctv">Security monitor. Mono, 10 fps, ghosting and line hum.</string>
+    <string name="menu">MENU</string>
+    <string name="close">✕ CLOSE</string>
+    <string name="back">◂ BACK</string>
+    <string name="on">ON</string>
+    <string name="off">OFF</string>
+    <string name="sec_picture">PICTURE</string>
+    <string name="wear">Tape wear</string>
+    <string name="tracking">Tracking error</string>
+    <string name="brightness">Brightness</string>
+    <string name="contrast">Contrast</string>
+    <string name="color">Colour</string>
+    <string name="tint">Tint</string>
+    <string name="sharpness">Sharpness</string>
+    <string name="filter">Filter</string>
+    <string name="reset_picture">Reset picture</string>
+    <string name="sec_date">DATE &amp; TIME</string>
+    <string name="show_date">Date on recording</string>
+    <string name="no_date_here">This format never had a date stamp</string>
+    <string name="date_mode">Year</string>
+    <string name="date_era">Era (%1$s)</string>
+    <string name="date_real">Today</string>
+    <string name="date_custom">Custom</string>
+    <string name="date_set">Set date</string>
+    <string name="sec_zoom">ZOOM</string>
+    <string name="zoom_lens">Lens</string>
+    <string name="zoom_single">One lens</string>
+    <string name="zoom_multi">All lenses</string>
+    <string name="zoom_lens_note">One lens: never jumps, up to 8x. All lenses: reaches further, lens changes are blended</string>
+    <string name="zoom_speed">Zoom speed</string>
+    <string name="sec_glitch">GLITCH</string>
+    <string name="touch_glitch">Touch glitch</string>
+    <string name="touch_glitch_note">Hold or drag on the picture. Higher is stronger</string>
+    <string name="shake_glitch">Shake glitch</string>
+    <string name="shake_glitch_note">Moving the phone upsets the tape</string>
+    <string name="sec_video">VIDEO</string>
+    <string name="widescreen">Widescreen 16:9</string>
+    <string name="fps">Frames per second</string>
+    <string name="fps_note">60 only where the camera supports it</string>
+    <string name="stabilize">Stabiliser</string>
+    <string name="mirror_selfie">Mirror selfie</string>
+    <string name="finder_info">Viewfinder info</string>
+    <string name="finder_info_note">REC, battery, zoom. Never recorded</string>
+    <string name="sec_audio">SOUND</string>
+    <string name="mic">Microphone</string>
+    <string name="retro_audio">Retro sound</string>
+    <string name="retro_audio_note">Hiss, wobble and bandwidth of the format</string>
+    <string name="titler">TITLER</string>
+    <string name="title_show">Show title</string>
+    <string name="title_hint">Your title</string>
+    <string name="title_font">Font</string>
+    <string name="title_color">Colour</string>
+    <string name="title_size">Size</string>
+    <string name="title_motion">Animation</string>
+    <string name="title_drag">Drag the title in the viewfinder to move it</string>
+    <string name="pick_format">CHOOSE A FORMAT</string>
+    <string name="phone_video">Video</string>
+    <string name="phone_menu">Menu</string>
+    <string name="phone_rec">Record</string>
+    <string name="phone_stop">Stop</string>
+    <string name="phone_clips">Clips</string>
+    <string name="phone_pause">Pause</string>
+    <string name="phone_go">Resume</string>
+    <string name="saving">SAVING...</string>
+    <string name="saved">SAVED</string>
+    <string name="record_failed">RECORDING FAILED</string>
+    <string name="need_camera">CAMERA PERMISSION NEEDED</string>
+    <string name="no_light">NO LIGHT ON THIS CAMERA</string>
+    <string name="after_take">STOP RECORDING FIRST</string>
+    <string name="library">MY TAPES</string>
+    <string name="library_empty">No recordings yet</string>
+    <string name="import_as">+ IMPORT AS %1$s</string>
+    <string name="clip_line">%1$s  %2$s</string>
+    <string name="importing">%1$s\n%2$d%%</string>
+    <string name="cancel">CANCEL</string>
+    <string name="import_failed">This video could not be converted.</string>
+    <string name="share">SHARE</string>
+    <string name="delete">DELETE</string>
+    <string name="delete_ask">Delete this recording?</string>
+    <string name="play_failed">This clip cannot be played.</string>
+    <string-array name="filters">
+        <item>None</item>
+        <item>B&amp;W</item>
+        <item>Sepia</item>
+        <item>Night</item>
+        <item>Warm</item>
+        <item>Cool</item>
+    </string-array>
+    <string-array name="speeds">
+        <item>Slow</item>
+        <item>Normal</item>
+        <item>Fast</item>
+    </string-array>
+    <string-array name="motions">
+        <item>None</item>
+        <item>Roll up</item>
+        <item>Crawl in</item>
+        <item>Typewriter</item>
+    </string-array>
+</resources>
