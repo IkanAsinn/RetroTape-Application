@@ -42,7 +42,7 @@ Build release lokal memakai kunci debug, kecuali `KEYSTORE_FILE`, `KEYSTORE_PASS
 
 ## Rilis
 
-Naikkan `versionCode` dan `versionName` di `app/build.gradle.kts`, lalu push tag `v<versionName>` (misalnya `v0.1.0`) atau buat rilis dengan tag itu di halaman GitHub Releases. Workflow `Release` membuat APK dan AAB bertanda tangan dan menerbitkannya di GitHub Releases. Secret yang dibutuhkan: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`.
+Naikkan `versionCode` dan `versionName` di `app/build.gradle.kts`, merge ke `main`, lalu buka Actions > Release > Run workflow. Tag `v<versionName>` dibuat otomatis. Push tag itu sendiri atau membuat rilis di halaman GitHub Releases juga bisa. Workflow `Release` membuat APK dan AAB bertanda tangan dan menerbitkannya di GitHub Releases. Secret yang dibutuhkan: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`.
 
 ## Struktur
 

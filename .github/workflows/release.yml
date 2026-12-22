@@ -1,8 +1,14 @@
 name: Release
 
+# Run it from the Actions tab on main: it tags v<versionName> and publishes the release.
+# Pushing a v* tag, or publishing a release on GitHub, works too.
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
+
+concurrency:
+  group: release
 
 permissions:
   contents: write
@@ -14,10 +20,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check that the tag matches versionName
+      - name: Resolve the version
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ -z "$version" ]; then echo "::error::No versionName in app/build.gradle.kts"; exit 1; fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ "$GITHUB_REF" != refs/heads/main ]; then
+              echo "::error::Run this workflow on main, not on $GITHUB_REF_NAME"
+              exit 1
+            fi
+            if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+              echo "::error::v$version is already released. Raise versionCode and versionName first."
+              exit 1
+            fi
+          elif [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match versionName $version"
             exit 1
           fi
@@ -63,9 +79,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The release already exists when the tag was made from the GitHub Releases page.
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          tag="v$VERSION"
+          # The release already exists when it was made on the GitHub Releases page.
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "RetroTape $VERSION" --generate-notes
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "RetroTape $VERSION" --generate-notes
           fi
