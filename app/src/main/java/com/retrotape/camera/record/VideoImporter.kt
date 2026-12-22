@@ -11,6 +11,7 @@ import android.os.HandlerThread
 import com.retrotape.camera.Look
 import com.retrotape.camera.gl.Egl
 import com.retrotape.camera.gl.ExternalTexture
+import com.retrotape.camera.gl.Pacer
 import com.retrotape.camera.gl.RetroPipeline
 import com.retrotape.camera.gl.SourceView
 import java.nio.ByteBuffer
@@ -139,6 +140,7 @@ class VideoImporter(private val ctx: Context, private val source: Uri, private v
     private fun transcodeVideo(sound: Sound?, progress: (Float) -> Unit): Uri? {
         val (ex, fmt) = open("video/") ?: error("No video track")
         val style = look.style
+        val fps = minOf(30, look.fps)
         val rotation = if (fmt.containsKey(MediaFormat.KEY_ROTATION)) fmt.getInteger(MediaFormat.KEY_ROTATION) else 0
         fmt.setInteger(MediaFormat.KEY_ROTATION, 0)       // turned in the shader, identically on every phone
         val vw = fmt.getInteger(MediaFormat.KEY_WIDTH); val vh = fmt.getInteger(MediaFormat.KEY_HEIGHT)
@@ -157,7 +159,7 @@ class VideoImporter(private val ctx: Context, private val source: Uri, private v
             val arrived = Semaphore(0)
             tex.surfaceTexture.setOnFrameAvailableListener({ arrived.release() }, Handler(frames.looper))
             val decSurface = android.view.Surface(tex.surfaceTexture)
-            enc = Codecs.video(style.outWidth(look.wide), style.outH, style.fps, style.bitrate)
+            enc = Codecs.video(style.outWidth(look.wide), style.outH, fps, style.bitrate)
             val input = enc.createInputSurface()
             val window = egl.window(input)
             enc.start()
@@ -193,8 +195,7 @@ class VideoImporter(private val ctx: Context, private val source: Uri, private v
             }
 
             var fed = false; var decoded = false
-            val step = 1_000_000L / style.fps
-            var nextUs = Long.MIN_VALUE; var firstUs = -1L
+            val pacer = Pacer()
             while (!decoded && !cancelled) {
                 if (!fed) {
                     val i = dec.dequeueInputBuffer(5_000)
@@ -207,11 +208,9 @@ class VideoImporter(private val ctx: Context, private val source: Uri, private v
                 val o = dec.dequeueOutputBuffer(info, 5_000)
                 if (o >= 0) {
                     val us = info.presentationTimeUs
-                    val take = info.size > 0 && (nextUs == Long.MIN_VALUE || us >= nextUs - step / 3)
+                    val take = info.size > 0 && pacer.take(us * 1000, fps)
                     dec.releaseOutputBuffer(o, take)
                     if (take) {
-                        if (firstUs < 0) firstUs = us
-                        nextUs = if (nextUs == Long.MIN_VALUE || us > nextUs + 2 * step) us + step else nextUs + step
                         if (arrived.tryAcquire(2, TimeUnit.SECONDS)) {
                             egl.makeIdle()
                             tex.latch()

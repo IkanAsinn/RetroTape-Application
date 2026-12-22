@@ -13,6 +13,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
+import android.media.MediaActionSound
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.BatteryManager
@@ -36,10 +37,12 @@ import com.retrotape.camera.RetroStyle
 import com.retrotape.camera.camera.CameraController
 import com.retrotape.camera.camera.CameraInfo
 import com.retrotape.camera.gl.RenderEngine
+import com.retrotape.camera.record.Photo
 import com.retrotape.camera.record.Recorder
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraController.Listener, SensorEventListener {
@@ -58,6 +61,7 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
     private var resumed = false
     private var keepZoom = false
     private var tones: ToneGenerator? = null
+    private val shutter = MediaActionSound()
     private val hideZoom = Runnable { body.state.zoomShown = false; body.invalidate() }
     private val clearMessage = Runnable { body.state.message = null; body.invalidate() }
 
@@ -89,6 +93,7 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         body.setStyle(prefs.style, prefs.look().wide)
         body.state.info = prefs.b("info", true)
         getSystemService(DisplayManager::class.java).registerDisplayListener(rotationWatch, ui)
+        shutter.load(MediaActionSound.SHUTTER_CLICK)
         askPermissions()
     }
 
@@ -138,7 +143,7 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
     override fun onDestroy() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(rotationWatch)
         ui.removeCallbacksAndMessages(null)
-        camera.release(); engine.release(); tones?.release()
+        camera.release(); engine.release(); tones?.release(); shutter.release()
         super.onDestroy()
     }
 
@@ -168,10 +173,13 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
     }
 
     // ---- camera --------------------------------------------------------------------
+    /** Lower rates are made by dropping frames, so the camera itself only knows 30 and 60. */
+    private fun cameraFps() = if (prefs.fps() == 60) 60 else 30
+    private var openedFps = 30
     private fun startCamera(keep: Boolean) { keepZoom = keep; engine.prepareCamera() }
 
     override fun onTextureReady(texture: SurfaceTexture) {
-        ui.post { if (resumed) camera.open(front, texture, if (prefs.b("fps60", false) && prefs.style.fps >= 30) 60 else 30, prefs.b("eis", false), this) }
+        ui.post { if (resumed) camera.open(front, texture, cameraFps().also { openedFps = it }, prefs.b("eis", false), this) }
     }
 
     override fun onCameraReady(info: CameraInfo) {
@@ -214,6 +222,7 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         when (id) {
             "tele" -> engine.zoom(1)
             "wide" -> engine.zoom(-1)
+            "photo" -> shoot()
             else -> if (id.startsWith("dtmf") && recorder == null) dial(id.last())
         }
     }
@@ -225,8 +234,11 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
             "play" -> recorder?.let { if (it.paused) it.resume() else it.pause(); body.state.paused = it.paused; body.invalidate() }
                 ?: if (!body.state.busy && !starting) startActivity(Intent(this, LibraryActivity::class.java)) else Unit
             "menu" -> show(MenuPanel(this, prefs, ::closePanel, ::changed))
-            "titler" -> if (prefs.title().on) { prefs.put("title.on", false); changed("look") }
-                else { prefs.put("title.on", true); changed("look"); if (recorder == null) show(TitlePanel(this, prefs, ::closePanel, ::changed)) }
+            "titler" -> {
+                val on = !prefs.title().on
+                prefs.put("title.on", on); changed("look")
+                if (on && idle) say(getString(R.string.title_hold))
+            }
             "light" -> setLight(!body.state.light)
             "selfie" -> { front = !front; body.state.selfie = front; if (front) setLight(false); info = null; startCamera(false); body.invalidate() }
             "format" -> if (idle) shelf()
@@ -234,7 +246,29 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         }
     }
 
-    override fun onLongPress(id: String) { if (id == "titler" && recorder == null) show(TitlePanel(this, prefs, ::closePanel, ::changed)) }
+    override fun onLongPress(id: String) {
+        if (id != "titler") return
+        if (!idle) return say(getString(R.string.after_take))
+        prefs.put("title.on", true); changed("look")          // edit what you can see
+        show(TitlePanel(this, prefs, ::closePanel, ::changed))
+    }
+
+    /** One frame exactly as the viewfinder shows it, also in the middle of a take. */
+    private fun shoot() {
+        if (info == null) return
+        val style = prefs.style
+        body.blink()
+        // the click would end up on the tape
+        if (idle) shutter.play(MediaActionSound.SHUTTER_CLICK)
+        engine.takePhoto { picture ->
+            thread(name = "photo") {
+                val uri = Photo.save(applicationContext, style.id, picture)
+                picture.recycle()
+                Log.i(TAG, "photo $uri")
+                ui.post { say(getString(if (uri != null) R.string.photo_saved else R.string.photo_failed)) }
+            }
+        }
+    }
 
     private fun dial(c: Char) {
         val t = "0123456789*#".indexOf(c)
@@ -314,7 +348,7 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         prefs.style = s
         orient(s)
         body.setStyle(s, prefs.look().wide)
-        changed("look")
+        changed("fps")
     }
 
     private fun changed(what: String) {
@@ -322,14 +356,16 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         when (what) {
             "speed" -> engine.setZoomSpeed(speed())
             "camera" -> if (idle) startCamera(true) else say(getString(R.string.after_take))
+            "fps" -> if (idle) { engine.setLook(prefs.look()); if (cameraFps() != openedFps) startCamera(true) } else say(getString(R.string.after_take))
             "info" -> body.state.info = prefs.b("info", true)
             "shape" -> if (idle) { closePanel(); body.setStyle(prefs.style, prefs.look().wide); engine.setLook(prefs.look()) } else say(getString(R.string.after_take))
-            // size is fixed while a take is running
-            else -> engine.setLook(if (idle) prefs.look() else prefs.look().copy(wide = takeWide))
+            // size and frame rate are fixed while a take is running
+            else -> engine.setLook(if (idle) prefs.look() else prefs.look().copy(wide = takeWide, fps = takeFps))
         }
         body.invalidate()
     }
     private var takeWide = false
+    private var takeFps = 30
     private val idle get() = recorder == null && !starting
 
     // ---- recording ------------------------------------------------------------------------
@@ -338,8 +374,8 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         if (body.state.busy || starting || i == null) return
         closePanel()
         val look = prefs.look()
-        takeWide = look.wide
-        val fps = if (look.style.fps >= 30) i.fps else look.style.fps
+        takeWide = look.wide; takeFps = look.fps
+        val fps = min(i.fps, look.fps)
         val sound = prefs.b("mic", true) && granted(Manifest.permission.RECORD_AUDIO)
         val retro = prefs.b("retroAudio", true)
         // opening codecs, microphone and file can take hundreds of ms: never on the UI thread
@@ -383,7 +419,12 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
             engine.setEncoder(null, null)
             val uri: Uri? = try { r.stop() } catch (e: Exception) { Log.e(TAG, "stop", e); null }
             Log.i(TAG, "saved $uri")
-            ui.post { body.state.busy = false; say(getString(if (uri != null) R.string.saved else R.string.record_failed)) }
+            ui.post {
+                body.state.busy = false; say(getString(if (uri != null) R.string.saved else R.string.record_failed))
+                // settings that had to wait for the end of the take
+                if (prefs.look().wide != takeWide) changed("shape")
+                if (resumed && prefs.fps() != takeFps) changed("fps")
+            }
         }
     }
 

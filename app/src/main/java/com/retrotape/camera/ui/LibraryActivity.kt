@@ -36,7 +36,7 @@ import kotlin.concurrent.thread
 
 /** The tapes you made, plus "run an existing video through this format". */
 class LibraryActivity : Activity() {
-    private class Clip(val uri: Uri, val name: String, val ms: Long, val date: Long)
+    private class Clip(val uri: Uri, val name: String, val ms: Long, val date: Long, val photo: Boolean)
     private var clips = listOf<Clip>()
     private val pool = Executors.newFixedThreadPool(2)
     private lateinit var grid: GridView
@@ -76,8 +76,14 @@ class LibraryActivity : Activity() {
         val c = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         contentResolver.query(c, arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.DATE_ADDED),
             "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?", arrayOf("Movies/RetroTape%"), "${MediaStore.Video.Media.DATE_ADDED} DESC, ${MediaStore.Video.Media._ID} DESC")?.use {
-            while (it.moveToNext()) list += Clip(ContentUris.withAppendedId(c, it.getLong(0)), it.getString(1) ?: "", it.getLong(2), it.getLong(3) * 1000)
+            while (it.moveToNext()) list += Clip(ContentUris.withAppendedId(c, it.getLong(0)), it.getString(1) ?: "", it.getLong(2), it.getLong(3) * 1000, false)
         }
+        val p = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        contentResolver.query(p, arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_ADDED),
+            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?", arrayOf("Pictures/RetroTape%"), null)?.use {
+            while (it.moveToNext()) list += Clip(ContentUris.withAppendedId(p, it.getLong(0)), it.getString(1) ?: "", 0, it.getLong(2) * 1000, true)
+        }
+        list.sortWith(compareByDescending<Clip> { it.date }.thenByDescending { ContentUris.parseId(it.uri) })
         runOnUiThread { clips = list; shelf.notifyDataSetChanged(); empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE }
     }
 
@@ -95,7 +101,7 @@ class LibraryActivity : Activity() {
             val clip = clips[i]
             val img = v.getChildAt(0) as ImageView
             val style = RetroStyle.of(clip.name.split("_").getOrNull(1)?.lowercase())
-            (v.getChildAt(1) as TextView).text = getString(R.string.clip_line, style.title, "%d:%02d".format(clip.ms / 60000, clip.ms / 1000 % 60))
+            (v.getChildAt(1) as TextView).text = getString(R.string.clip_line, style.title, if (clip.photo) getString(R.string.photo) else "%d:%02d".format(clip.ms / 60000, clip.ms / 1000 % 60))
             (v.getChildAt(2) as TextView).text = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(clip.date))
             img.tag = clip.uri; img.setImageDrawable(null)
             pool.execute {
@@ -153,32 +159,35 @@ class LibraryActivity : Activity() {
 }
 
 class PlayerActivity : Activity() {
-    private lateinit var video: VideoView
+    private var video: VideoView? = null
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val uri = intent.data ?: return finish()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        video = VideoView(this)
-        root.addView(video, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+        val type = contentResolver.getType(uri) ?: "video/mp4"
+        val photo = type.startsWith("image/")
+        val screen: View = if (photo) ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(uri) } else VideoView(this).also { video = it }
+        root.addView(screen, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; fitsSystemWindows = true; setPadding(dpi(12f), dpi(4f), dpi(12f), 0) }
         fun button(s: Int, f: () -> Unit) = bar.addView(osdText(getString(s), 23f).apply { setPadding(dpi(14f), dpi(12f), dpi(14f), dpi(12f)); setOnClickListener { f() } })
         button(R.string.back) { finish() }
-        bar.addView(osdText("PLAY \u25B6", 23f, OSD_YELLOW).apply { gravity = Gravity.CENTER; setPadding(0, dpi(12f), 0, dpi(12f)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        bar.addView(osdText(if (photo) getString(R.string.photo) else "PLAY \u25B6", 23f, OSD_YELLOW).apply { gravity = Gravity.CENTER; setPadding(0, dpi(12f), 0, dpi(12f)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         button(R.string.share) {
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
         }
         button(R.string.delete) {
-            AlertDialog.Builder(this).setMessage(R.string.delete_ask)
+            AlertDialog.Builder(this).setMessage(if (photo) R.string.delete_photo_ask else R.string.delete_ask)
                 .setPositiveButton(R.string.delete) { _, _ -> runCatching { contentResolver.delete(uri, null, null) }.onFailure { Log.w("Player", "delete", it) }; finish() }
                 .setNegativeButton(R.string.cancel, null).show()
         }
         root.addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
         setContentView(root)
+        val video = video ?: return
         video.setMediaController(MediaController(this).also { it.setAnchorView(video) })
         video.setVideoURI(uri)
         video.setOnPreparedListener { video.start() }
         video.setOnErrorListener { _, _, _ -> AlertDialog.Builder(this).setMessage(R.string.play_failed).setPositiveButton(android.R.string.ok) { _, _ -> finish() }.show(); true }
     }
-    override fun onPause() { video.pause(); super.onPause() }
+    override fun onPause() { video?.pause(); super.onPause() }
 }

@@ -72,6 +72,9 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
     private val osd: Typeface = resources.getFont(R.font.vt323)
     private val pixel: Typeface = resources.getFont(R.font.silkscreen)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var blinkAt = 0L
+    /** shutter closes for a moment */
+    fun blink() { blinkAt = System.currentTimeMillis(); invalidate(); postInvalidateDelayed(BLINK + 5) }
     private var focusAt = 0L; private var focusX = 0f; private var focusY = 0f
     private var longFired = false
 
@@ -120,9 +123,10 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
             Btn("tele", s.key, lx, 246 * u, 66 * u, 66 * u, "ZOOM", glyph = "T"),
             Btn("wide", s.key, lx, 311 * u, 66 * u, 66 * u, glyph = "W"),
             Btn("light", s.small, rx, 38 * u, 80 * u, 42.7f * u, "LIGHT", true),
-            Btn("titler", s.titler, rx, 97 * u, 80 * u, 42.7f * u, "TITLER", true),
-            Btn("rec", s.rec, rx, 180 * u, 90 * u, 90 * u, "REC", true),
-            Btn("play", s.key, rx, 306 * u, 66 * u, 66 * u, "PLAY", true, glyph = "\u25B6"),
+            Btn("titler", s.titler, rx, 95 * u, 80 * u, 42.7f * u, "TITLER", true),
+            Btn("rec", s.rec, rx, 173 * u, 86 * u, 86 * u, "REC", true),
+            Btn("photo", s.small, rx, 251 * u, 80 * u, 42.7f * u, "PHOTO", true),
+            Btn("play", s.key, rx, 317 * u, 60 * u, 60 * u, "PLAY", true, glyph = "\u25B6"),
         )
     }
 
@@ -133,8 +137,8 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         fun x(v: Float) = cx + (v - 180) * u
         fun y(v: Float) = top + (height - top - 768 * u) * 0.45f + v * u
         finder.set(x(36f), y(98f), x(324f), y(98f) + 288 * u * style.outH / style.outW)
-        val keys = listOf("1" to "SELFIE", "2" to "LIGHT", "3" to "TITLE", "4" to "", "5" to "FORMAT", "6" to "", "7" to "", "8" to "", "9" to "", "*" to "", "0" to "", "#" to "")
-        val act = mapOf("1" to "selfie", "2" to "light", "3" to "titler", "5" to "format")
+        val keys = listOf("1" to "SELFIE", "2" to "LIGHT", "3" to "TITLE", "4" to "PHOTO", "5" to "FORMAT", "6" to "", "7" to "", "8" to "", "9" to "", "*" to "", "0" to "", "#" to "")
+        val act = mapOf("1" to "selfie", "2" to "light", "3" to "titler", "4" to "photo", "5" to "format")
         btns = listOf(
             Btn("menu", "key", x(56f), y(422f), 88 * u, 44 * u, glyph = "\u2014"),
             Btn("play", "key", x(304f), y(422f), 88 * u, 44 * u, glyph = "\u2014"),
@@ -174,10 +178,11 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         shade(c, all, 0f, 0f, w, 0f, intArrayOf(0x90000000.toInt(), 0x00000000, 0x00000000, 0x90000000.toInt()), floatArrayOf(0f, 0.045f, 0.955f, 1f))
         // part lines between grip, monitor and control panel
         for (x in floatArrayOf(finder.left - 14 * u, finder.right + 14 * u)) groove(c, x, 0f, x, h)
-        val rx = btns.first { it.id == "rec" }.cx
         p.textAlign = Paint.Align.CENTER
-        engraved(c, "RETROTAPE", rx, 244 * u, 12.5f * u, bold, skin.label)
-        engraved(c, skin.model, rx, 256 * u, 9f * u, semi, skin.label)
+        if (w - insetR - finder.right > 122 * u) p.save(c) {
+            c.rotate(90f, finder.right + 25 * u, h / 2)
+            engraved(c, "RETROTAPE  ${skin.model}", finder.right + 25 * u, h / 2 + 3 * u, 9.5f * u, semi, skin.label, 0.18f)
+        }
         val room = finder.left - insetL
         if (room > 122 * u) {
             p.save(c) {
@@ -348,7 +353,8 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         }
         p.shader = LinearGradient(f.left, f.top, f.left + f.width() * 0.45f, f.top + f.height() * 0.6f, intArrayOf(0x14FFFFFF, 0x08FFFFFF, 0), floatArrayOf(0f, 0.55f, 0.56f), Shader.TileMode.CLAMP)
         c.drawRect(f, p); p.shader = null
-        if (state.info) drawInfo(c)
+        if (System.currentTimeMillis() - blinkAt < BLINK) c.drawColor(0xFF000000.toInt())
+        else if (state.info) drawInfo(c)
         c.restoreToCount(n)
     }
 
@@ -413,9 +419,12 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
     private var finderPointer = -1
     private var fx = 0f; private var fy = 0f; private var moved = false; private var dragging = false
     private val holdFinder = Runnable { if (finderPointer >= 0 && !dragging) { moved = true; report(true) } }
-    private val longPress = Runnable { held.values.firstOrNull { it == "titler" }?.let { longFired = true; host?.onLongPress(it) } }
+    private val longPress = Runnable { held.values.firstOrNull { it == "titler" }?.let { longFired = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); host?.onLongPress(it) } }
 
     private fun report(on: Boolean) = host?.onFinderHold(((fx - finder.left) / finder.width()).coerceIn(0f, 1f), ((fy - finder.top) / finder.height()).coerceIn(0f, 1f), on)
+
+    /** where a button sits, for tests */
+    fun centre(id: String): Pair<Float, Float>? = btns.firstOrNull { it.id == id }?.let { it.cx to it.cy }
 
     private fun hit(x: Float, y: Float): String? {
         val b = btns.filter { it.box(5 * u).contains(x, y) }.minByOrNull { hypot((x - it.cx) / it.w, (y - it.cy) / it.h) } ?: return null
@@ -473,5 +482,5 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         return true
     }
 
-    private companion object { val DPAD = setOf("rec", "tele", "wide", "next", "prev") }
+    private companion object { const val BLINK = 110L; val DPAD = setOf("rec", "tele", "wide", "next", "prev") }
 }

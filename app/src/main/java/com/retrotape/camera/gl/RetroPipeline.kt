@@ -1,10 +1,13 @@
 package com.retrotape.camera.gl
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.opengl.GLES11Ext
 import android.opengl.GLES30 as G
 import com.retrotape.camera.Look
 import com.retrotape.camera.RetroStyle
+import java.nio.ByteBuffer
 import java.util.Date
 
 /** How to read the external texture for this frame. */
@@ -96,7 +99,8 @@ class RetroPipeline(ctx: Context) {
         }
         G.glDisable(G.GL_BLEND)
         val f = first[0]!!
-        val prev = if (fresh) signal[0]!!.tex else if (s.feedback) first[1]!!.tex else signal[1]!!.tex
+        // interlace combs belong to neighbouring fields; at slide-show rates they would be a double exposure
+        val prev = if (fresh || (!s.feedback && look.fps < 24)) signal[0]!!.tex else if (s.feedback) first[1]!!.tex else signal[1]!!.tex
         effect(s.pass1, signal[0]!!, prev, f, s.a, look, glitch, seconds)
         effect(s.pass2, f, first[1]!!.tex, target, s.b, look, glitch, seconds)
         if (!s.osdOnTape && osdTex != 0) { target.bind(); drawOverlay(osdTex) }
@@ -133,6 +137,17 @@ class RetroPipeline(ctx: Context) {
         G.glViewport(0, 0, w, h)
         G.glDisable(G.GL_BLEND)
         blit.use(); blit.texture(0, "uTex", o.tex); drawQuad()
+    }
+
+    /** The finished picture, upright. */
+    fun snapshot(): Bitmap? {
+        val o = out?.takeIf { !fresh } ?: return null
+        val b = ByteBuffer.allocateDirect(o.w * o.h * 4)
+        o.bind()
+        G.glReadPixels(0, 0, o.w, o.h, G.GL_RGBA, G.GL_UNSIGNED_BYTE, b)
+        b.rewind()
+        val raw = Bitmap.createBitmap(o.w, o.h, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(b) }
+        return Bitmap.createBitmap(raw, 0, 0, o.w, o.h, Matrix().apply { setScale(1f, -1f) }, false).also { raw.recycle() }
     }
 
     private fun <T> swap(a: Array<T>) { val t = a[0]; a[0] = a[1]; a[1] = t }

@@ -3,6 +3,7 @@ package com.retrotape.camera
 import com.retrotape.camera.camera.LensAligner
 import com.retrotape.camera.camera.LensPlan
 import com.retrotape.camera.camera.ZoomMotor
+import com.retrotape.camera.gl.Pacer
 import com.retrotape.camera.record.AudioProfile
 import com.retrotape.camera.record.RetroAudio
 import kotlin.math.abs
@@ -40,6 +41,21 @@ class ZoomTest {
         a.direction = 1; b.direction = 1
         repeat(60) { a.step(1f / 30) }; repeat(20) { b.step(1f / 10) }
         assertEquals(a.zoom, b.zoom, 0.01f)
+    }
+
+    @Test fun lowerFrameRatesAreEvenAndExact() {
+        for (cam in listOf(30, 60)) for (fps in RetroStyle.entries.flatMap { it.rates }.toSet().filter { it <= cam }) {
+            val p = Pacer()
+            val kept = (0 until cam * 20).map { 1_000_000_000L + it * 1_000_000_000L / cam }.filter { p.take(it, fps) }
+            assertEquals("$fps of $cam", fps * 20.0, kept.size.toDouble(), 1.0)
+            val gaps = kept.zipWithNext { a, b -> (b - a) / 1e9 }
+            assertTrue("$fps of $cam: ${gaps.min()}..${gaps.max()}", gaps.all { abs(it - 1.0 / fps) < 1.01 / cam })
+        }
+    }
+
+    @Test fun everyFormatOffersItsOwnRateAndLowerOnes() {
+        for (s in RetroStyle.entries) { assertTrue(s.fps in s.rates); assertEquals(5, s.rates.last()); assertEquals(s.rates.sortedDescending(), s.rates) }
+        assertTrue(RetroStyle.entries.all { (60 in it.rates) == (it.fps == 30) })
     }
 
     /** Simulates a phone whose lens change lands 6 frames after it was requested. */

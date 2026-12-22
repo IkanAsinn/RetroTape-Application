@@ -45,7 +45,14 @@
     <string name="sec_video">VIDEO</string>
     <string name="widescreen">Widescreen 16:9</string>
     <string name="fps">Frames per second</string>
-    <string name="fps_note">60 only where the camera supports it</string>
+    <string name="fps_native">%1$d (original)</string>
+    <string name="fps_note">Lower is choppier and looks older</string>
+    <string name="fps_note60">Lower is choppier and looks older. 60 only where the camera supports it</string>
+    <string name="title_hold">HOLD TITLER TO EDIT</string>
+    <string name="photo">PHOTO</string>
+    <string name="photo_saved">PHOTO SAVED</string>
+    <string name="photo_failed">PHOTO FAILED</string>
+    <string name="delete_photo_ask">Delete this photo?</string>
     <string name="stabilize">Stabiliser</string>
     <string name="mirror_selfie">Mirror selfie</string>
     <string name="finder_info">Viewfinder info</string>

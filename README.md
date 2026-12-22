@@ -12,7 +12,9 @@ Kamera video retro untuk Android. Terinspirasi dari aplikasi camcorder VHS klasi
 | Super 8 | 1974 | 720x540, 18 fps | grain, halation, debu, light leak, suara proyektor |
 | CCTV | 1996 | 480x360, 10 fps | monokrom, bayangan tabung, dengung |
 
-Fitur lain: titler (huruf, warna, animasi, geser langsung di viewfinder), tanggal bisa diatur, glitch sentuh dan guncang, menu gambar per format, impor video, suara retro, jeda, 4:3 dan 16:9, selfie, lampu, tombol volume sebagai zoom.
+Frame rate bisa diturunkan per format (24, 18, 15, 12, 8, 5 fps) di MENU > VIDEO. Tombol PHOTO menyimpan frame yang sedang tampil sebagai JPEG di `Pictures/RetroTape`, juga saat merekam.
+
+Fitur lain: titler (ketuk untuk menyalakan/mematikan, tahan untuk mengedit huruf, warna, animasi; geser langsung di viewfinder), tanggal bisa diatur, glitch sentuh dan guncang, menu gambar per format, impor video, suara retro, jeda, 4:3 dan 16:9, selfie, lampu, tombol volume sebagai zoom.
 
 ## Zoom
 

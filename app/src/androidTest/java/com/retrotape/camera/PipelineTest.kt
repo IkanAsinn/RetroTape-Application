@@ -2,6 +2,8 @@ package com.retrotape.camera
 
 import android.Manifest
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.SurfaceTexture
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -14,6 +16,7 @@ import com.retrotape.camera.camera.CameraInfo
 import com.retrotape.camera.gl.RenderEngine
 import com.retrotape.camera.record.Mux
 import com.retrotape.camera.record.OutputClip
+import com.retrotape.camera.record.Photo
 import com.retrotape.camera.record.Recorder
 import com.retrotape.camera.record.VideoImporter
 import java.io.File
@@ -77,6 +80,9 @@ class PipelineTest {
             r.start()
             engine.setEncoder(r.surface, r::videoPts)
             engine.zoom(1); Thread.sleep(7000); engine.zoom(0)
+            val shot = CountDownLatch(1); var still: Bitmap? = null
+            engine.takePhoto { still = it; shot.countDown() }
+            assertTrue("photo during a take", shot.await(20, TimeUnit.SECONDS))
             val p0 = System.nanoTime(); r.pause(); Thread.sleep(5000); r.resume(); val p1 = System.nanoTime()
             Thread.sleep(3000)
             engine.setEncoder(null, null)
@@ -85,6 +91,12 @@ class PipelineTest {
             assertEquals(emptyList<String>(), problems)
             assertNotNull("clip saved", uri)
             made += uri!!
+            val photo = Photo.save(ctx, look.style.id, still!!)
+            assertNotNull("photo saved", photo)
+            val back = ctx.contentResolver.openInputStream(photo!!)!!.use { BitmapFactory.decodeStream(it) }
+            ctx.contentResolver.openInputStream(photo)!!.use { i -> File(ctx.getExternalFilesDir(null), "photo.jpg").outputStream().use { i.copyTo(it) } }
+            ctx.contentResolver.delete(photo, null, null)
+            assertEquals(look.style.outW to look.style.outH, back.width to back.height)
             check(uri, look, live - 2_500..live + 600)      // the pause must not be in the file
             synchronized(zooms) {
                 assertTrue("zoomed ${zooms.last()}", zooms.last() > 1.05f)
@@ -136,6 +148,20 @@ class PipelineTest {
         assertNotNull(uri)
         made += uri!!
         check(uri, look, 2_700..3_400)
+    }
+
+    @Test fun lowFrameRateThinsTheClip() {
+        val f = File(ctx.cacheDir, "in.mp4")
+        inst.context.assets.open("sideways.mp4").use { i -> f.outputStream().use { i.copyTo(it) } }
+        val look = Prefs(ctx).look(RetroStyle.VHS).copy(fps = 5)
+        val uri = VideoImporter(ctx, Uri.fromFile(f), look, true).run { }
+        assertNotNull(uri)
+        made += uri!!
+        val m = MediaMetadataRetriever().apply { setDataSource(ctx, uri) }
+        val frames = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)!!.toInt()
+        m.release()
+        assertTrue("$frames frames in 3 s", frames in 14..17)
+        check(uri, look, 2_600..3_400)
     }
 
     /** Sound promised but never delivered: the picture must still be saved. */

@@ -68,5 +68,8 @@ enum class RetroStyle(
     fun outWidth(wide: Boolean) = if (wide) outWideW else outW
     val portraitBody get() = this == PHONE
 
+    /** Selectable frame rates: the authentic one, choppier ones, and 60 for the smooth formats. */
+    val rates: List<Int> get() = (if (fps >= 30) listOf(60) else emptyList()) + fps + listOf(24, 18, 15, 12, 8, 5).filter { it < fps }
+
     companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: VHS }
 }

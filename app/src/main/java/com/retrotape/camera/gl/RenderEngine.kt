@@ -1,6 +1,7 @@
 package com.retrotape.camera.gl
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.EGLSurface
 import android.opengl.GLES30 as G
@@ -19,6 +20,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Live path: camera -> zoom -> retro shaders -> viewfinder + encoder, all on one GL thread and all
@@ -66,7 +68,9 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
     private var zoomHead = 0
 
     private var lastTs = 0L
-    private var nextTs = 0L
+    private var motorTs = 0L
+    private val pacer = Pacer()
+    private var photo: ((Bitmap) -> Unit)? = null
     private var waiting = 0L              // timestamp of a latched frame whose zoom is still unknown
 
     private var small: Fbo? = null
@@ -115,7 +119,7 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
     /** Creates a fresh SurfaceTexture for a camera that is about to open. */
     fun prepareCamera() = post {
         cam?.release()
-        waiting = 0L; lastTs = 0L; nextTs = 0L
+        waiting = 0L; lastTs = 0L; motorTs = 0L; pacer.reset(); photo = null
         cam = ExternalTexture().also { c ->
             c.surfaceTexture.setOnFrameAvailableListener({ onFrame(c) }, handler)
             host?.onTextureReady(c.surfaceTexture)
@@ -138,6 +142,9 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
         if (start != 1f) ask(start)
         host?.onZoom(motor.zoom, motor.min, motor.max, false)
     }
+
+    /** Hands over the next finished frame, on the GL thread. */
+    fun takePhoto(done: (Bitmap) -> Unit) = post { photo = done }
 
     fun setZoomSpeed(s: Float) = post { motor.maxSpeed = s }
     fun zoom(direction: Int) { motor.direction = direction }
@@ -192,10 +199,10 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
             val ts = c.latch()
             waiting = 0L
             if (BuildConfig.DEBUG) stat(ts)
-            // formats run at 10..30 fps: drop camera frames, never blend them
-            val step = 1_000_000_000L / targetFps()
-            if (nextTs != 0L && ts < nextTs - step / 3 && ts > nextTs - 3 * step) return
-            nextTs = if (nextTs == 0L || abs(ts - nextTs) > 2 * step) ts + step else nextTs + step
+            // the zoom motor runs on every camera frame, so a short press counts at 5 fps too
+            motor.step(if (motorTs == 0L) 0.033f else ((ts - motorTs) / 1e9f).coerceIn(0.001f, 0.1f))
+            motorTs = ts
+            if (!pacer.take(ts, targetFps())) return
             tryRender(c, ts, SystemClock.uptimeMillis())
         } catch (e: Exception) { Log.e(TAG, "frame", e); host?.onRenderError(e.message ?: e.toString()) }
     }
@@ -210,10 +217,7 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
         }
     }
 
-    private fun targetFps(): Int {
-        val camFps = info?.fps ?: 30
-        return if (look.style.fps >= 30) camFps else look.style.fps
-    }
+    private fun targetFps() = min(info?.fps ?: 30, look.fps)
 
     private fun tryRender(c: ExternalTexture, ts: Long, since: Long) {
         val switching = wantedLens != lens
@@ -250,10 +254,10 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
     private fun render(c: ExternalTexture, ts: Long, ratio: Float) {
         val i = info ?: return
         val p = pipe ?: return
-        val dt = if (lastTs == 0L) 0.033f else ((ts - lastTs) / 1e9f).coerceIn(0.001f, 0.1f)
+        val dt = if (lastTs == 0L) 0.033f else ((ts - lastTs) / 1e9f).coerceIn(0.001f, 0.25f)
         lastTs = ts
 
-        var z = motor.step(dt)
+        var z = motor.zoom
         if (z < ratio) z = ratio            // the wider lens is not there yet: hold, never show black
         aim(i, z / ratio)
 
@@ -270,6 +274,7 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
         p.process(c, view, dissolve(z, dt), look, glitch, ts / 1e9, look.fakeNow())
         lastZoom = z
         drawn++
+        photo?.let { done -> p.snapshot()?.let { photo = null; done(it) } }
 
         val e = egl!!
         encoder?.let { s ->

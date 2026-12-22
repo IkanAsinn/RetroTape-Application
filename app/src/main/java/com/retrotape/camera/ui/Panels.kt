@@ -185,7 +185,9 @@ class MenuPanel(act: Activity, private val prefs: Prefs, close: () -> Unit, priv
 
         section(R.string.sec_video)
         if (look.style.srcWideW != look.style.srcW) toggle(R.string.widescreen, prefs.b("wide", false)) { prefs.put("wide", it); changed("shape") }
-        if (look.style.fps >= 30) choice(R.string.fps, listOf("30", "60"), if (prefs.b("fps60", false)) 1 else 0, R.string.fps_note) { prefs.put("fps60", it == 1); changed("camera") }
+        val rates = look.style.rates
+        choice(R.string.fps, rates.map { if (it == look.style.fps) act.getString(R.string.fps_native, it) else "$it" }, rates.indexOf(look.fps),
+            if (60 in rates) R.string.fps_note60 else R.string.fps_note) { prefs.put(prefs.pic("fps"), rates[it]); changed("fps") }
         toggle(R.string.stabilize, prefs.b("eis", false)) { prefs.put("eis", it); changed("camera") }
         toggle(R.string.mirror_selfie, look.mirrorSelfie) { prefs.put("mirror", it); changed("look") }
         toggle(R.string.finder_info, prefs.b("info", true), R.string.finder_info_note) { prefs.put("info", it); changed("info") }

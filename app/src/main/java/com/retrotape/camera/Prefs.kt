@@ -16,7 +16,7 @@ data class Look(
     val wear: Float, val tracking: Float,
     val bright: Float, val contrast: Float, val color: Float, val tint: Float, val sharp: Float, val filter: Int,
     val title: Title, val showDate: Boolean, val dateMode: Int, val dateBase: Long, val dateAnchor: Long,
-    val mirrorSelfie: Boolean,
+    val mirrorSelfie: Boolean, val fps: Int,
 ) {
     /** What the camera believes the time is. */
     fun fakeNow(now: Long = System.currentTimeMillis()): Date = when (dateMode) {
@@ -55,9 +55,15 @@ class Prefs(ctx: Context) {
             st, b("wide", false) && st.srcWideW != st.srcW,
             p("wear", st.wear), p("tracking", 0f), p("bright", 0f), p("contrast", 0f), p("color", 0f), p("tint", 0f),
             p("sharp", 0f), i("${st.id}.filter", 0),
-            title(), b("showDate", true), i("dateMode", 0), sp.getLong("dateBase", 0), sp.getLong("dateAnchor", 0),
-            b("mirror", true),
+            title(), b("showDate", true), i("dateMode", Look.DATE_REAL), sp.getLong("dateBase", 0), sp.getLong("dateAnchor", 0),
+            b("mirror", true), fps(st),
         )
+    }
+
+    /** Remembered per format. "fps60" is the global switch that 0.1.0 had. */
+    fun fps(st: RetroStyle = style): Int {
+        val v = i("${st.id}.fps", if (b("fps60", false)) 60 else st.fps)
+        return if (v in st.rates) v else st.fps
     }
 
     fun title() = Title(
