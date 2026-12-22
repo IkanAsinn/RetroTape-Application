@@ -36,7 +36,11 @@ Butuh JDK 17+ dan Android SDK 36. Minimum Android 10 (API 29).
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-APK release masih ditandatangani dengan kunci debug. Ganti `signingConfig` di `app/build.gradle.kts` sebelum rilis ke Play Store.
+Build release lokal memakai kunci debug, kecuali `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, dan `KEY_ALIAS` diisi di environment.
+
+## Rilis
+
+Naikkan `versionCode` dan `versionName` di `app/build.gradle.kts`, lalu push tag `v<versionName>` (misalnya `v1.0`). Workflow `Release` membuat APK dan AAB bertanda tangan dan menerbitkannya di GitHub Releases. Secret yang dibutuhkan: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`.
 
 ## Struktur
 
