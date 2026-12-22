@@ -8,10 +8,13 @@
 
     <application
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="false"
         android:theme="@style/RetroTape">
+        <!-- Every camera body has one orientation; keep that on tablets with Android 16 too. -->
+        <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true" />
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

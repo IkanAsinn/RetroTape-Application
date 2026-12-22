@@ -51,7 +51,7 @@ class OutputClip(private val ctx: Context, styleId: String) {
 }
 
 /** Muxer that waits for all tracks and buffers what arrives early. Thread safe. */
-class Mux(clip: OutputClip, private val tracks: Int) {
+class Mux(clip: OutputClip, private var tracks: Int) {
     private val muxer = MediaMuxer(clip.fd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
     private class Early(val track: Int, val data: ByteBuffer, val info: MediaCodec.BufferInfo)
     private val early = ArrayList<Early>()
@@ -61,13 +61,20 @@ class Mux(clip: OutputClip, private val tracks: Int) {
 
     @Synchronized fun add(f: MediaFormat): Int {
         val t = muxer.addTrack(f)
-        if (++added == tracks) {
-            muxer.start(); started = true
-            early.sortBy { it.info.presentationTimeUs }
-            early.forEach { muxer.writeSampleData(it.track, it.data, it.info); written++ }
-            early.clear()
-        }
+        added++
+        begin()
         return t
+    }
+
+    /** A track that was promised will not come (its encoder failed): carry on with the others. */
+    @Synchronized fun giveUpTrack() { if (!started) { tracks--; begin() } }
+
+    private fun begin() {
+        if (started || added == 0 || added < tracks) return
+        muxer.start(); started = true
+        early.sortBy { it.info.presentationTimeUs }
+        early.forEach { muxer.writeSampleData(it.track, it.data, it.info); written++ }
+        early.clear()
     }
 
     @Synchronized fun write(track: Int, data: ByteBuffer, info: MediaCodec.BufferInfo) {
@@ -79,6 +86,8 @@ class Mux(clip: OutputClip, private val tracks: Int) {
 
     /** true if a playable file was produced */
     @Synchronized fun finish(): Boolean {
+        tracks = added
+        runCatching { begin() }.onFailure { Log.e("Mux", "late start", it) }
         val ok = started && written > 0
         return try { if (ok) muxer.stop(); muxer.release(); ok } catch (e: Exception) { Log.e("Mux", "stop", e); false }
     }
@@ -122,7 +131,6 @@ class Recorder(
     private var lastVideo = -1L
     private var threads = ArrayList<Thread>()
     val dsp = RetroAudio(style.audio, AUDIO_RATE).apply { wear = look.wear }
-    @Volatile var level = 0f; private set
 
     init {
         if (withAudio) mic = openMic()
@@ -163,8 +171,11 @@ class Recorder(
     }
 
     private fun audioLoop(m: AudioRecord) {
-        val enc = Codecs.aac()
-        enc.start()
+        val enc = try { Codecs.aac().apply { start() } } catch (e: Exception) {
+            Log.e(TAG, "no audio encoder", e)
+            mux.giveUpTrack(); m.release()
+            return
+        }
         val out = thread(name = "audio-out") { drain(enc, false) }
         val buf = ShortArray(1024)
         var pts = -1L                                      // µs of the next sample
@@ -180,16 +191,17 @@ class Recorder(
                 // sample clock vs. wall clock: only correct real gaps
                 if (end - span - pts > 120_000) pts = end - span
                 if (retroAudio) dsp.process(buf, n)
-                var peak = 0; for (i in 0 until n) peak = max(peak, kotlin.math.abs(buf[i].toInt()))
-                level = max(peak / 32768f, level * 0.85f)
                 feed(enc, buf, n, pts)
                 lastAudio = pts
                 pts += span
             }
         } catch (e: Exception) { Log.e(TAG, "audio", e) } finally {
             runCatching { m.stop() }; m.release()
-            val i = enc.dequeueInputBuffer(500_000)
-            if (i >= 0) enc.queueInputBuffer(i, 0, 0, max(pts, 0), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            // a codec that broke down throws on every call: lose the sound, never the picture
+            runCatching {
+                val i = enc.dequeueInputBuffer(500_000)
+                if (i >= 0) enc.queueInputBuffer(i, 0, 0, max(pts, 0), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            }
             out.join(3000)
             runCatching { enc.stop() }; enc.release()
         }
@@ -226,6 +238,7 @@ class Recorder(
                 }
             }
         } catch (e: Exception) { Log.e(TAG, if (isVideo) "video drain" else "audio drain", e) }
+        if (track < 0 && !isVideo) mux.giveUpTrack()
     }
 
     /** Blocking. Detach [surface] from the renderer first. Returns the clip, or null if nothing was recorded. */

@@ -161,10 +161,10 @@ class PlayerActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         video = VideoView(this)
         root.addView(video, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
-        val bar = LinearLayout(this).apply { gravity = Gravity.END; fitsSystemWindows = true; setPadding(dpi(12f), dpi(4f), dpi(12f), 0) }
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; fitsSystemWindows = true; setPadding(dpi(12f), dpi(4f), dpi(12f), 0) }
         fun button(s: Int, f: () -> Unit) = bar.addView(osdText(getString(s), 23f).apply { setPadding(dpi(14f), dpi(12f), dpi(14f), dpi(12f)); setOnClickListener { f() } })
         button(R.string.back) { finish() }
-        bar.addView(osdText("PLAY \u25B6", 23f), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { topMargin = dpi(12f) })
+        bar.addView(osdText("PLAY \u25B6", 23f, OSD_YELLOW).apply { gravity = Gravity.CENTER; setPadding(0, dpi(12f), 0, dpi(12f)) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         button(R.string.share) {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
         }

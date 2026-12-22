@@ -434,7 +434,7 @@ def jobs():
     b('btn_rec_chrome', 300, 300, 0, 'd0141d', round_=True, gloss=.78, dome=17, grain=0, ring='chrome')
     b('btn_shutter', 300, 300, 0, 'd4d7da', round_=True, gloss=.8, metal=1, grain=0, ring='chrome', dome=16)
     for n, c, k in (('gray', '6b6d70', {}), ('blue', '1660d0', dict(gloss=.5)), ('black', '26272a', {}),
-                    ('silver', 'c6c9cd', dict(metal=.75, gloss=.6, grain=0)), ('ivory', 'cbc6b4', {}),
+                    ('ivory', 'cbc6b4', {}),
                     ('violet', '5b3a9a', dict(gloss=.5)), ('green', '3a6d58', {})):
         b(f'btn_sq_{n}', 256, 256, 40, c, **k)
     for n, c, k in (('black', '26272a', {}), ('yellow', 'e2b007', dict(gloss=.5)), ('silver', 'c6c9cd', dict(metal=.75, gloss=.6, grain=0)),

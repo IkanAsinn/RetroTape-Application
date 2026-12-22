@@ -12,6 +12,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.retrotape.camera.camera.CameraController
 import com.retrotape.camera.camera.CameraInfo
 import com.retrotape.camera.gl.RenderEngine
+import com.retrotape.camera.record.Mux
+import com.retrotape.camera.record.OutputClip
 import com.retrotape.camera.record.Recorder
 import com.retrotape.camera.record.VideoImporter
 import java.io.File
@@ -91,6 +93,41 @@ class PipelineTest {
         } finally { camera.release(); engine.release() }
     }
 
+    /** Pretends the phone has a second lens at 2x and films the hand-over. */
+    @Test fun filmsThroughALensChange() {
+        val look = Prefs(ctx).look(RetroStyle.MINIDV)
+        val camera = CameraController(ctx); val engine = RenderEngine(ctx, look)
+        val ready = CountDownLatch(1); val passed = CountDownLatch(1)
+        var info: CameraInfo? = null
+        val problems = ArrayList<String>(); val asked = ArrayList<Float>(); val reported = java.util.TreeSet<Float>(); val zooms = ArrayList<Float>()
+        val listener = object : CameraController.Listener {
+            override fun onCameraReady(i: CameraInfo) { info = i; engine.setCamera(i.copy(lensStops = listOf(1f, 2f)), false, 0.75f, false); ready.countDown() }
+            override fun onFrameZoom(timestamp: Long, ratio: Float) { synchronized(reported) { reported.add(ratio) }; engine.frameZoom(timestamp, ratio) }
+            override fun onCameraError(message: String) { problems += message }
+        }
+        engine.host = object : RenderEngine.Host {
+            override fun onTextureReady(texture: SurfaceTexture) { camera.open(false, texture, 30, false, listener) }
+            override fun requestLens(ratio: Float) { asked += ratio; camera.setLens(ratio) }
+            override fun onZoom(zoom: Float, min: Float, max: Float, moving: Boolean) { zooms += zoom; if (zoom > 3.2f) passed.countDown() }
+            override fun onRenderError(message: String) { problems += message }
+        }
+        try {
+            engine.setDisplayRotation(90); engine.prepareCamera()
+            assertTrue(ready.await(40, TimeUnit.SECONDS))
+            val r = Recorder(ctx, look, 30, info!!.realtimeClock, false, false)
+            r.start(); engine.setEncoder(r.surface, r::videoPts)
+            engine.zoom(1)
+            val done = passed.await(70, TimeUnit.SECONDS)
+            engine.setEncoder(null, null)
+            r.stop()?.let { made += it }
+            assertTrue("reached 3.2x, got ${zooms.lastOrNull()}", done)
+            assertEquals(emptyList<String>(), problems)
+            assertEquals(listOf(2f), asked)
+            assertTrue("camera reported $reported", reported.any { it > 1.9f })
+            assertTrue("no jump", zooms.zipWithNext().all { (a, b) -> b / a in 0.999f..1.10f })
+        } finally { camera.release(); engine.release() }
+    }
+
     @Test fun importsSidewaysClip() {
         val f = File(ctx.cacheDir, "in.mp4")
         inst.context.assets.open("sideways.mp4").use { i -> f.outputStream().use { i.copyTo(it) } }
@@ -99,6 +136,32 @@ class PipelineTest {
         assertNotNull(uri)
         made += uri!!
         check(uri, look, 2_700..3_400)
+    }
+
+    /** Sound promised but never delivered: the picture must still be saved. */
+    @Test fun keepsPictureWhenSoundFails() {
+        val f = File(ctx.cacheDir, "in.mp4")
+        inst.context.assets.open("sideways.mp4").use { i -> f.outputStream().use { i.copyTo(it) } }
+        for (told in listOf(true, false)) {
+            val ex = MediaExtractor().apply { setDataSource(f.path) }
+            val t = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("video/") }
+            ex.selectTrack(t)
+            val clip = OutputClip(ctx, "test"); val mux = Mux(clip, 2)
+            val track = mux.add(ex.getTrackFormat(t))
+            val b = java.nio.ByteBuffer.allocate(1 shl 20); var frames = 0
+            while (true) {
+                val n = ex.readSampleData(b, 0); if (n < 0) break
+                mux.write(track, b, android.media.MediaCodec.BufferInfo().apply { set(0, n, ex.sampleTime, ex.sampleFlags and 1) })
+                b.clear(); ex.advance()
+                if (++frames == 20 && told) mux.giveUpTrack()
+            }
+            ex.release()
+            assertTrue("playable, told=$told", mux.finish())
+            clip.publish(); made += clip.uri
+            val m = MediaMetadataRetriever().apply { setDataSource(ctx, clip.uri) }
+            assertEquals("$frames", m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT))
+            m.release()
+        }
     }
 
     @Test fun cancelledImportLeavesNothing() {

@@ -141,7 +141,6 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
 
     fun setZoomSpeed(s: Float) = post { motor.maxSpeed = s }
     fun zoom(direction: Int) { motor.direction = direction }
-    fun toggleZoom() = post { motor.glideTo(if (motor.zoom > 1.3f) 1f else 2.5f) }
 
     fun setEncoder(surface: Surface?, pts: ((Long) -> Long)?) {
         val job = Runnable {
@@ -207,7 +206,7 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
         if (seen++ < 3 || seen % 30 == 0) {
             val b = ByteBuffer.allocateDirect(4)
             pipe?.newestClean?.let { it.bind(); G.glReadPixels(it.w / 2, it.h / 2, 1, 1, G.GL_RGBA, G.GL_UNSIGNED_BYTE, b) }
-            Log.d(TAG, "in=$seen drawn=$drawn ts=$ts info=${info != null} preview=${preview != null} centre=${b[0].toInt() and 255},${b[1].toInt() and 255},${b[2].toInt() and 255} glErr=${G.glGetError()}")
+            Log.d(TAG, "in=$seen drawn=$drawn rot=$displayRotation/${info?.sensorOrientation} ts=$ts info=${info != null} preview=${preview != null} centre=${b[0].toInt() and 255},${b[1].toInt() and 255},${b[2].toInt() and 255} glErr=${G.glGetError()}")
         }
     }
 
@@ -308,6 +307,7 @@ class RenderEngine(private val ctx: Context, private var look: Look) {
         match = LensAligner.match(a, read(s), SMALL_W, SMALL_H)
         blendAge = 0f
         blendZoom = lastZoom
+        if (BuildConfig.DEBUG) Log.d(TAG, "lens change at $z from $lastZoom: shift ${match.shiftX},${match.shiftY} gain ${match.gain.joinToString()}")
     }
 
     private fun read(f: Fbo): ByteArray {

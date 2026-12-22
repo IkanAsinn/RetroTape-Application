@@ -78,7 +78,7 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         setContentView(root)
         finder.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) = Unit
-            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = engine.setPreview(h.surface, w, hh)
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) { pushRotation(); engine.setPreview(h.surface, w, hh) }
             override fun surfaceDestroyed(h: SurfaceHolder) = engine.setPreview(null, 0, 0)
         })
         root.setOnApplyWindowInsetsListener { _, i ->
@@ -101,8 +101,15 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         override fun onDisplayRemoved(id: Int) = Unit
         override fun onDisplayChanged(id: Int) { pushRotation() }
     }
-    @Suppress("DEPRECATION")
-    private fun pushRotation() = engine.setDisplayRotation(windowManager.defaultDisplay.rotation * 90)
+
+    /**
+     * Asked of the display itself: the activity's own copy can still hold the old rotation while a
+     * switch between a landscape and a portrait body is under way.
+     */
+    private fun pushRotation() {
+        val d = getSystemService(DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return
+        engine.setDisplayRotation(d.rotation * 90)
+    }
 
     // ---- lifecycle ---------------------------------------------------------------
     override fun onResume() {
