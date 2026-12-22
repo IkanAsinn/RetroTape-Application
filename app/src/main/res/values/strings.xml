@@ -61,6 +61,8 @@
     <string name="finder_info_note">REC, battery, zoom. Never recorded</string>
     <string name="sec_audio">SOUND</string>
     <string name="mic">Microphone</string>
+    <string name="shutter_sound">Photo shutter sound</string>
+    <string name="shutter_sound_note">Always silent while recording</string>
     <string name="retro_audio">Retro sound</string>
     <string name="retro_audio_note">Hiss, wobble and bandwidth of the format</string>
     <string name="titler">TITLER</string>

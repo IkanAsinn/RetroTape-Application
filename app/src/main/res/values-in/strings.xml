@@ -61,6 +61,8 @@
     <string name="finder_info_note">REC, baterai, zoom. Tidak ikut terekam</string>
     <string name="sec_audio">SUARA</string>
     <string name="mic">Mikrofon</string>
+    <string name="shutter_sound">Suara jepretan foto</string>
+    <string name="shutter_sound_note">Selalu senyap saat merekam</string>
     <string name="retro_audio">Suara retro</string>
     <string name="retro_audio_note">Desis, goyang, dan karakter suara tiap format</string>
     <string name="titler">TITLER</string>

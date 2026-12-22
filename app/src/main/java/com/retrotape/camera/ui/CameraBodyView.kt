@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -67,6 +68,7 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
     private var btns = listOf<Btn>()
     private val held = HashMap<Int, String>()
     private var body: Bitmap? = null
+    private val halos = HashMap<String, Bitmap>()
     private val bold: Typeface = resources.getFont(R.font.barlow_bold)
     private val semi: Typeface = resources.getFont(R.font.barlow_semibold)
     private val osd: Typeface = resources.getFont(R.font.vt323)
@@ -97,7 +99,7 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         if (style.portraitBody) layoutPhone() else layoutCamcorder()
         val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         paintBody(Canvas(b))
-        body = b
+        body = b; halos.clear()
         host?.onFinderRect(RectF(finder))
         invalidate()
     }
@@ -282,6 +284,12 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         val n = c.save()
         c.clipOutRect(finder)
         c.drawBitmap(b, 0f, 0f, null)
+        // glow first: it must not wash over the next key or the print beside it
+        val on = btns.filter { lit(it) }
+        if (on.isNotEmpty()) {
+            for (k in on) halo(k).let { c.drawBitmap(it, k.cx - it.width / 2f, k.cy - it.height / 2f, null) }
+            for (k in btns) decorate(c, k)
+        }
         for (k in btns) drawButton(c, k)
         if (style.portraitBody) phoneBars(c)
         c.restoreToCount(n)
@@ -294,16 +302,8 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         val down = held.containsValue(b.id) || (b.id == "dpad" && held.values.any { it in DPAD })
         p.color = -1; p.shader = null
         c.drawBitmap(sprites.button(b.sprite, down), null, b.box(), p)
-        val lit = (b.id == "light" && state.light) || (b.id == "titler" && state.title) || (b.id == "selfie" && state.selfie)
-        if (lit && !style.portraitBody) {
-            val y = b.cy
-            p.shader = RadialGradient(b.cx, y, 13 * u, intArrayOf(0xFFFFF6D8.toInt(), 0xC0FFB52E.toInt(), 0x00FF8A00), floatArrayOf(0f, 0.28f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(b.cx, y, 13 * u, p); p.shader = null
-        }
-        if (b.id == "rec" && state.recording && !state.paused) {
-            p.shader = RadialGradient(b.cx, b.cy, b.w * 0.42f, intArrayOf(0x90FFD0C0.toInt(), 0x20FF4030, 0), null, Shader.TileMode.CLAMP)
-            c.drawCircle(b.cx, b.cy, b.w * 0.42f, p); p.shader = null
-        }
+        if (lit(b)) backlight(c, b)
+        if (state.recording && (b.id == "rec" || b.id == "dpad")) stopKey(c, b, down)
         var g = b.glyph ?: return
         if (b.id == "play" && !style.portraitBody && state.recording) g = if (state.paused) "\u25B6" else "II"
         val dy = if (down) 0.8f * u else 0f
@@ -324,10 +324,73 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         }
     }
 
+    private fun lit(b: Btn) = (b.id == "light" && state.light) || (b.id == "titler" && state.title) || (b.id == "selfie" && state.selfie)
+    /** lamp behind the key: tungsten on the camcorders, the blue of an old handset on the phone */
+    private fun lamp(b: Btn) = if (!style.portraitBody) 0xFF9A1E else if (b.glyphColor != null) 0x35D65E else 0x3FB4FF
+
+    /** the moving part of the key, without the frame around it */
+    private fun face(b: Btn): RectF {
+        val r = b.box()
+        return if (style.portraitBody) RectF(r.left + b.w * 0.065f, r.top + b.h * 0.12f, r.right - b.w * 0.065f, r.bottom - b.h * 0.14f)
+        else RectF(r.left + b.w * 0.09f, r.top + b.h * 0.16f, r.right - b.w * 0.09f, r.bottom - b.h * 0.18f)
+    }
+    private fun corner(f: RectF) = if (style.portraitBody) f.height() / 2 else 4 * u
+
+    /** Light spilling onto the housing. Blurred once, the blur is too slow for every frame. */
+    private fun halo(b: Btn): Bitmap = halos.getOrPut(b.id + b.w) {
+        val m = 20 * u
+        Bitmap.createBitmap((b.w + 2 * m).toInt(), (b.h + 2 * m).toInt(), Bitmap.Config.ARGB_8888).also {
+            val q = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE0000000.toInt() or lamp(b); maskFilter = BlurMaskFilter(9 * u, BlurMaskFilter.Blur.NORMAL) }
+            val r = RectF(0f, 0f, it.width.toFloat(), it.height.toFloat()).apply { inset(m - 1 * u, m - 1 * u) }
+            Canvas(it).drawRoundRect(r, 9 * u, 9 * u, q)
+        }
+    }
+
+    private fun backlight(c: Canvas, b: Btn) {
+        val f = face(b); val r = corner(f)
+        p.shader = RadialGradient(0f, 0f, 1f, intArrayOf(0xFFFFFFF4.toInt(), 0xF8000000.toInt() or mix(lamp(b), 0xFFFFFF, 0.62f), 0xF0000000.toInt() or lamp(b)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+            .apply { setLocalMatrix(Matrix().apply { setScale(f.width() * 0.56f, f.height() * 0.95f); postTranslate(f.centerX(), f.centerY()) }) }
+        c.drawRoundRect(f, r, r, p)
+        // still a moulded cap: light edge above, shade below
+        p.shader = LinearGradient(0f, f.top, 0f, f.bottom, intArrayOf(0x90FFFFFF.toInt(), 0, 0, 0x50101010), floatArrayOf(0f, 0.16f, 0.78f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(f, r, r, p); p.shader = null
+    }
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(s: Int) = ((a shr s and 255) + ((b shr s and 255) - (a shr s and 255)) * t).toInt() shl s
+        return ch(16) or ch(8) or ch(0)
+    }
+
+    /** While recording the button is a square stop key glowing in a dark well. */
+    private fun stopKey(c: Canvas, b: Btn, down: Boolean) {
+        val phone = style.portraitBody
+        val rx = if (phone) b.w * 0.185f else b.w * 0.405f; val ry = if (phone) b.h * 0.165f else rx
+        val well = RectF(b.cx - rx, b.cy - ry, b.cx + rx, b.cy + ry)
+        p.shader = LinearGradient(0f, well.top, 0f, well.bottom, 0xFF060607.toInt(), 0xFF2C2D30.toInt(), Shader.TileMode.CLAMP)
+        c.drawOval(well, p); p.shader = null
+        // breathes once in 1.2 s, steady and dim in pause
+        val glow = if (state.paused) 0.25f else 0.65f + 0.35f * Math.sin(state.elapsedMs / 1200.0 * 2 * Math.PI).toFloat()
+        p.shader = RadialGradient(0f, 0f, 1f, intArrayOf((255 * glow).toInt() shl 24 or 0xFF3A2C, (120 * glow).toInt() shl 24 or 0xFF2018, 0x00FF2018), floatArrayOf(0.2f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            .apply { setLocalMatrix(Matrix().apply { setScale(rx, ry); postTranslate(b.cx, b.cy) }) }
+        c.drawOval(well, p); p.shader = null
+        val h = min(rx, ry) * (if (phone) 0.6f else 0.54f) * (if (down) 0.92f else 1f)
+        val k = RectF(b.cx - h, b.cy - h, b.cx + h, b.cy + h); val r = h * 0.2f
+        p.color = 0xB0000000.toInt(); c.drawRoundRect(RectF(k).apply { inset(-0.9f * u, -0.9f * u); offset(0f, 0.8f * u) }, r, r, p)
+        p.color = -1
+        p.shader = LinearGradient(0f, k.top, 0f, k.bottom, intArrayOf(0xFFFF8A7C.toInt(), 0xFFFA3B32.toInt(), 0xFFC81A1C.toInt()), floatArrayOf(0f, 0.22f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(k, r, r, p); p.shader = null
+    }
+
     private fun phoneBars(c: Canvas) {
         p.typeface = pixel; p.textSize = 10 * u; p.color = 0xFFE8F0F6.toInt()
         val y = finder.top - 7 * u
         for (i in 0..4) c.drawRect(finder.left + (6 + i * 4) * u, y - (2 + i * 1.6f) * u, finder.left + (8.5f + i * 4) * u, y, p)
+        var ix = finder.left + 34 * u
+        for ((on, icon) in listOf(state.light to ICON_LIGHT, state.title to ICON_TITLE, state.selfie to ICON_SELFIE)) if (on) {
+            val d = 1.4f * u
+            icon.forEachIndexed { j, line -> line.forEachIndexed { i, ch -> if (ch == '#') c.drawRect(ix + i * d, y - (icon.size - j) * d, ix + (i + 1) * d, y - (icon.size - j - 1) * d, p) } }
+            ix += 15 * u
+        }
         p.textAlign = Paint.Align.CENTER
         c.drawText(if (state.recording) clock(state.elapsedMs) else context.getString(R.string.phone_video), finder.centerX(), y, p)
         val bx = finder.right - 28 * u
@@ -489,5 +552,12 @@ class CameraBodyView(ctx: Context, private val sprites: Sprites) : View(ctx) {
         return true
     }
 
-    private companion object { const val BLINK = 110L; val DPAD = setOf("rec", "tele", "wide", "next", "prev") }
+    private companion object {
+        // status icons of the phone, one character is one LCD pixel
+        private val ICON_LIGHT = listOf("...##.", "..##..", ".##...", "#####.", "..##..", ".##...", "#.....")
+        private val ICON_TITLE = listOf("#######", "#..#..#", "...#...", "...#...", "...#...", "...#...", "..###..")
+        private val ICON_SELFIE = listOf(".#####.", "#.....#", "#.#.#.#", "#.....#", "#.###.#", "#.....#", ".#####.")
+        const val BLINK = 110L
+        val DPAD = setOf("rec", "tele", "wide", "next", "prev")
+    }
 }

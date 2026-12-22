@@ -259,7 +259,7 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         val style = prefs.style
         body.blink()
         // the click would end up on the tape
-        if (idle) shutter.play(MediaActionSound.SHUTTER_CLICK)
+        if (idle && prefs.b("shutterSound", true)) shutter.play(MediaActionSound.SHUTTER_CLICK)
         engine.takePhoto { picture ->
             thread(name = "photo") {
                 val uri = picture?.let { Photo.save(applicationContext, style.id, it) }

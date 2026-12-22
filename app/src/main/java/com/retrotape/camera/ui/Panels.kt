@@ -7,6 +7,8 @@ import android.app.TimePickerDialog
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
@@ -86,6 +88,28 @@ class BlockSlider(private val act: Activity, private val lo: Float, private val 
     }
 }
 
+/** Arrow of a stepper. Drawn, not typed: a glyph from a fallback font sits lower than the text beside it. */
+@SuppressLint("ViewConstructor")
+class StepArrow(private val act: Activity, val by: Int, private val beside: TextView) : View(act) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val digit = Rect()
+    override fun onDraw(c: Canvas) {
+        // level with the middle of the digits, which is not the middle of their line
+        val fm = beside.paint.fontMetricsInt
+        beside.paint.getTextBounds("0", 0, 1, digit)
+        val y = height / 2f + digit.exactCenterY() - (fm.ascent + fm.descent) / 2f
+        val w = act.dp(11f); val h = act.dp(7f)
+        val tip = if (by > 0) width - act.dp(4f) else act.dp(4f)
+        for (shadow in listOf(true, false)) {
+            val d = if (shadow) act.dp(1.2f) else 0f
+            path.rewind(); path.moveTo(tip + d, y + d); path.lineTo(tip - by * w + d, y - h + d); path.lineTo(tip - by * w + d, y + h + d); path.close()
+            p.color = if (shadow) 0xC0000000.toInt() else OSD_YELLOW
+            c.drawPath(path, p)
+        }
+    }
+}
+
 /** On-screen menu. Translucent on purpose: picture settings are judged on the live picture. */
 @SuppressLint("ViewConstructor")
 abstract class OsdPanel(protected val act: Activity, title: String, private val onClose: () -> Unit) : LinearLayout(act) {
@@ -135,18 +159,14 @@ abstract class OsdPanel(protected val act: Activity, title: String, private val 
         var at = current.coerceIn(options.indices)
         val box = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
         val t = act.osdText(options[at], 21f, OSD_YELLOW).apply { gravity = Gravity.CENTER }
-        fun arrow(s: String, about: Int, by: Int) = act.osdText(s, 42f, OSD_YELLOW).apply {
-            gravity = Gravity.CENTER
-            contentDescription = act.getString(about, act.getString(label))
-            tag = by
-        }
-        val less = arrow("\u25C2", R.string.step_back, -1); val more = arrow("\u25B8", R.string.step_on, 1)
+        val less = StepArrow(act, -1, t).apply { contentDescription = act.getString(R.string.step_back, act.getString(label)) }
+        val more = StepArrow(act, 1, t).apply { contentDescription = act.getString(R.string.step_on, act.getString(label)) }
         fun show() {
             t.text = options[at]
             less.alpha = if (at == 0) 0.25f else 1f; more.alpha = if (at == options.lastIndex) 0.25f else 1f
         }
         for (a in listOf(less, more)) a.setOnClickListener {
-            val to = at + a.tag as Int
+            val to = at + a.by
             if (to in options.indices) { at = to; show(); onPick(at) }
         }
         box.addView(less, LayoutParams(act.dpi(48f), act.dpi(46f)))
@@ -221,6 +241,7 @@ class MenuPanel(act: Activity, private val prefs: Prefs, close: () -> Unit, priv
 
         section(R.string.sec_audio)
         toggle(R.string.mic, prefs.b("mic", true)) { prefs.put("mic", it) }
+        toggle(R.string.shutter_sound, prefs.b("shutterSound", true), R.string.shutter_sound_note) { prefs.put("shutterSound", it) }
         toggle(R.string.retro_audio, prefs.b("retroAudio", true), R.string.retro_audio_note) { prefs.put("retroAudio", it) }
     }
 
