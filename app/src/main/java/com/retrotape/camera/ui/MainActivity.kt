@@ -121,6 +121,7 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         resumed = false
         engine.zoom(0); engine.touchGlitch = 0f
         getSystemService(SensorManager::class.java).unregisterListener(this)
+        if (starting) take++
         if (recorder != null) stopRecording()
         camera.close()
         setLight(false)
@@ -213,16 +214,16 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
     override fun onRelease(id: String) {
         when (id) {
             "tele", "wide", "cancel:tele", "cancel:wide" -> engine.zoom(0)
-            "rec" -> if (recorder == null) startRecording() else stopRecording()
+            "rec" -> if (starting) take++ else if (recorder == null) startRecording() else stopRecording()
             "play" -> recorder?.let { if (it.paused) it.resume() else it.pause(); body.state.paused = it.paused; body.invalidate() }
-                ?: if (!body.state.busy) startActivity(Intent(this, LibraryActivity::class.java)) else Unit
+                ?: if (!body.state.busy && !starting) startActivity(Intent(this, LibraryActivity::class.java)) else Unit
             "menu" -> show(MenuPanel(this, prefs, ::closePanel, ::changed))
             "titler" -> if (prefs.title().on) { prefs.put("title.on", false); changed("look") }
                 else { prefs.put("title.on", true); changed("look"); if (recorder == null) show(TitlePanel(this, prefs, ::closePanel, ::changed)) }
             "light" -> setLight(!body.state.light)
             "selfie" -> { front = !front; body.state.selfie = front; if (front) setLight(false); info = null; startCamera(false); body.invalidate() }
-            "format" -> if (recorder == null) shelf()
-            "next", "prev" -> if (recorder == null) { val all = RetroStyle.entries; pick(all[(prefs.style.ordinal + (if (id == "next") 1 else all.size - 1)) % all.size]) }
+            "format" -> if (idle) shelf()
+            "next", "prev" -> if (idle) { val all = RetroStyle.entries; pick(all[(prefs.style.ordinal + (if (id == "next") 1 else all.size - 1)) % all.size]) }
         }
     }
 
@@ -313,33 +314,50 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
         body.state.title = prefs.title().on
         when (what) {
             "speed" -> engine.setZoomSpeed(speed())
-            "camera" -> if (recorder == null) startCamera(true) else say(getString(R.string.after_take))
+            "camera" -> if (idle) startCamera(true) else say(getString(R.string.after_take))
             "info" -> body.state.info = prefs.b("info", true)
-            "shape" -> if (recorder == null) { closePanel(); body.setStyle(prefs.style, prefs.look().wide); engine.setLook(prefs.look()) } else say(getString(R.string.after_take))
+            "shape" -> if (idle) { closePanel(); body.setStyle(prefs.style, prefs.look().wide); engine.setLook(prefs.look()) } else say(getString(R.string.after_take))
             // size is fixed while a take is running
-            else -> engine.setLook(recorder?.let { prefs.look().copy(wide = takeWide) } ?: prefs.look())
+            else -> engine.setLook(if (idle) prefs.look() else prefs.look().copy(wide = takeWide))
         }
         body.invalidate()
     }
     private var takeWide = false
+    private val idle get() = recorder == null && !starting
 
     // ---- recording ------------------------------------------------------------------------
     private fun startRecording() {
         val i = info
-        if (body.state.busy || i == null) return
+        if (body.state.busy || starting || i == null) return
         closePanel()
         val look = prefs.look()
         takeWide = look.wide
-        val r = try {
-            Recorder(this, look, if (look.style.fps >= 30) i.fps else look.style.fps, i.realtimeClock,
-                prefs.b("mic", true) && granted(Manifest.permission.RECORD_AUDIO), prefs.b("retroAudio", true))
-        } catch (e: Exception) { Log.e(TAG, "record", e); say(getString(R.string.record_failed)); return }
-        r.start()
-        engine.setEncoder(r.surface, r::videoPts)
-        recorder = r
-        body.state.recording = true; body.state.paused = false
-        ui.post(clock)
+        val fps = if (look.style.fps >= 30) i.fps else look.style.fps
+        val sound = prefs.b("mic", true) && granted(Manifest.permission.RECORD_AUDIO)
+        val retro = prefs.b("retroAudio", true)
+        // opening codecs, microphone and file can take hundreds of ms: never on the UI thread
+        val ticket = ++take
+        starting = true
+        thread(name = "start-take") {
+            val r = try {
+                Recorder(applicationContext, look, fps, i.realtimeClock, sound, retro).also { it.start(); engine.setEncoder(it.surface, it::videoPts) }
+            } catch (e: Exception) { Log.e(TAG, "record", e); null }
+            ui.post {
+                starting = false
+                when {
+                    r == null -> say(getString(R.string.record_failed))
+                    ticket != take || !resumed -> finish(r)          // left the app or pressed REC again meanwhile
+                    else -> {
+                        recorder = r
+                        body.state.recording = true; body.state.paused = false
+                        ui.post(clock); body.invalidate()
+                    }
+                }
+            }
+        }
     }
+    private var take = 0
+    private var starting = false
 
     private val clock = object : Runnable {
         override fun run() { val r = recorder ?: return; body.state.elapsedMs = r.elapsedMs; ui.postDelayed(this, 100) }
@@ -348,10 +366,14 @@ class MainActivity : Activity(), CameraBodyView.Host, RenderEngine.Host, CameraC
     private fun stopRecording() {
         val r = recorder ?: return
         recorder = null
-        engine.setEncoder(null, null)
+        finish(r)
+    }
+
+    private fun finish(r: Recorder) {
         body.state.apply { recording = false; paused = false; busy = true }
         body.invalidate()
         thread(name = "finish-take") {
+            engine.setEncoder(null, null)
             val uri: Uri? = try { r.stop() } catch (e: Exception) { Log.e(TAG, "stop", e); null }
             Log.i(TAG, "saved $uri")
             ui.post { body.state.busy = false; say(getString(if (uri != null) R.string.saved else R.string.record_failed)) }

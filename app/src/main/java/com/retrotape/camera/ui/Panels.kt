@@ -93,7 +93,7 @@ abstract class OsdPanel(protected val act: Activity, title: String, private val 
 
     init {
         orientation = VERTICAL
-        background = GradientDrawable().apply { setColor(0xD8101C6E.toInt()); setStroke(act.dpi(1.5f), 0x90FFFFFF.toInt()) }
+        background = GradientDrawable().apply { setColor(0xA00C1656.toInt()); setStroke(act.dpi(1.5f), 0x90FFFFFF.toInt()) }
         isClickable = true
         val head = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(act.dpi(16f), act.dpi(4f), act.dpi(4f), 0) }
         head.addView(act.osdText(title, 25f, OSD_YELLOW), LayoutParams(0, WRAP_CONTENT, 1f))
